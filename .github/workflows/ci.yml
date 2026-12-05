@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate ACL manifests
+        run: npm run tauri build -- --no-bundle
+
+      - name: npm test
+        run: npm test
+
+      - name: Vitest
+        run: npm run test:unit
+
+      - name: Cargo tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --test-threads=1

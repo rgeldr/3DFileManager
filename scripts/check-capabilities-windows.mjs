@@ -9,7 +9,7 @@ const capabilityPath = path.join(root, "src-tauri/capabilities/default.json");
 const json = JSON.parse(fs.readFileSync(capabilityPath, "utf8"));
 const windows = json.windows ?? [];
 assert.ok(
-  windows.some((pattern: string) => pattern === "win-*"),
+  windows.some((pattern) => pattern === "win-*"),
   "default capability must include win-* for secondary windows",
 );
 

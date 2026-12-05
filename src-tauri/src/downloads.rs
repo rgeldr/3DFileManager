@@ -730,9 +730,9 @@ mod tests {
     #[test]
     fn reveal_target_must_stay_inside_the_saved_folder() {
         let dir = temp_dir("dl-reveal");
-        let root = dir.join("downloads");
         let outside = dir.join("outside");
-        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(dir.join("downloads")).unwrap();
+        let root = dir.join("downloads").canonicalize().unwrap();
         fs::create_dir_all(&outside).unwrap();
         let inside = root.join("part.stl");
         let away = outside.join("part.stl");

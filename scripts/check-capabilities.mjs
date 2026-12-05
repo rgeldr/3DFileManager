@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseNamedImports } from "./check-capabilities-imports.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = path.join(root, "src-tauri/gen/schemas/acl-manifests.json");
@@ -136,11 +137,8 @@ function importsIn(source) {
   let match;
   while ((match = re.exec(source))) {
     if (match[1]) continue;
-    for (const part of match[2].split(",")) {
-      const trimmed = part.trim();
-      if (!trimmed) continue;
-      const [exported, local] = trimmed.split(/\s+as\s+/).map((item) => item.trim());
-      found.push({ exported, local: local || exported, from: match[3] });
+    for (const binding of parseNamedImports(match[2])) {
+      found.push({ ...binding, from: match[3] });
     }
   }
   return found;
@@ -244,6 +242,11 @@ const KNOWN_IMPORTS = {
     "IconMenuItem",
   ]),
   "@tauri-apps/api/webview": new Set(["getCurrentWebview", "Webview"]),
+  "@tauri-apps/api/webviewWindow": new Set([
+    "getCurrentWebviewWindow",
+    "WebviewWindow",
+    "getAllWebviewWindows",
+  ]),
 };
 
 for (const item of EXPORTS) {
