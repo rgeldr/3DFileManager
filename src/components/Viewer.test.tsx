@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import * as THREE from "three";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { ThemeProvider } from "../theme/ThemeProvider";
@@ -204,6 +205,30 @@ describe("Viewer mesh preview toolbar", () => {
     expect(screen.getByRole("button", { name: "Side view" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Iso view" })).toBeTruthy();
     expect(screen.getByRole("toolbar", { name: "3D preview views" })).toBeTruthy();
+  });
+
+  it("disposes the trackball and stops the animation loop on unmount", async () => {
+    const dispose = vi.spyOn(TrackballControls.prototype, "dispose");
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const view = render(
+      <ThemeProvider>
+        <Viewer
+          file={file({
+            ext: "stl",
+            originalName: "cube.stl",
+            storedRelpath: "cube.stl",
+            absolutePath: "/library/cube.stl",
+            sizeBytes: 100,
+          })}
+        />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Reset view" })).toBeTruthy();
+    view.unmount();
+    expect(dispose).toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalled();
+    dispose.mockRestore();
+    cancel.mockRestore();
   });
 });
 
