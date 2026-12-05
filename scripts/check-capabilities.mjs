@@ -130,17 +130,26 @@ function walkSources(dir, acc = []) {
   return acc;
 }
 
+/** @param {string} clause Braced import list without surrounding braces */
+export function parseNamedImports(clause) {
+  const found = [];
+  for (const part of clause.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed || /^type\s+/.test(trimmed)) continue;
+    const [exported, local] = trimmed.split(/\s+as\s+/).map((item) => item.trim());
+    found.push({ exported, local: local || exported });
+  }
+  return found;
+}
+
 function importsIn(source) {
   const found = [];
   const re = /import\s+(type\s+)?\{([^}]+)\}\s+from\s+["']([^"']+)["']/g;
   let match;
   while ((match = re.exec(source))) {
     if (match[1]) continue;
-    for (const part of match[2].split(",")) {
-      const trimmed = part.trim();
-      if (!trimmed) continue;
-      const [exported, local] = trimmed.split(/\s+as\s+/).map((item) => item.trim());
-      found.push({ exported, local: local || exported, from: match[3] });
+    for (const binding of parseNamedImports(match[2])) {
+      found.push({ ...binding, from: match[3] });
     }
   }
   return found;
@@ -244,6 +253,11 @@ const KNOWN_IMPORTS = {
     "IconMenuItem",
   ]),
   "@tauri-apps/api/webview": new Set(["getCurrentWebview", "Webview"]),
+  "@tauri-apps/api/webviewWindow": new Set([
+    "getCurrentWebviewWindow",
+    "WebviewWindow",
+    "getAllWebviewWindows",
+  ]),
 };
 
 for (const item of EXPORTS) {
