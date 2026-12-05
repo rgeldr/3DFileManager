@@ -90,25 +90,26 @@ Create a GitHub release tagged with that version and upload the `.exe`, the `.ex
 After the workflows in `.github/workflows/` are on `main`, you can publish from a tag instead of building locally.
 
 1. Configure the repository:
-   - **Settings → Secrets and variables → Actions:** add `TAURI_SIGNING_PRIVATE_KEY` (key file contents or path string, same as local PowerShell) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key is password-protected.
-   - **Settings → Actions → General → Workflow permissions:** allow **Read and write permissions** (the release workflow also sets `permissions: contents: write`).
-2. On `main`, bump, merge, tag, and push (tags have **no** `v` prefix):
+   - **Settings → Secrets and variables → Actions:** add `TAURI_SIGNING_PRIVATE_KEY` as the **key file contents** (the same text `Get-Content -Raw` prints). A path on your PC does not exist on the runner. Add `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` only when the key is password-protected. The release job stops immediately if the private key secret is missing, before the build.
+   - **Settings → Actions → General → Workflow permissions:** allow **Read and write permissions**. CI sets `contents: read`. The release workflow sets `contents: write` so it can create the Release.
+2. Bump the version, merge that commit to `main`, then tag and push. Tags have **no** `v` prefix and must be `YY.MM.N` (for example `26.12.1`, not `v26.12.1` or `26.12.1-rc`). Other tags do not start the release workflow.
 
 ```powershell
 npm run version:bump
 git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -m "Bump version"
-git push origin main
+# Merge that commit to main, then:
+git checkout main
 git pull origin main
 git tag 26.12.1
 git push origin 26.12.1
 ```
 
-Replace `26.12.1` with the version `npm run version:bump` printed. Pushing the tag runs **Release**: tests, signed `npm run release`, then a GitHub Release with `3D.File.Library_<version>_x64-setup.exe`, the matching `.exe.sig`, and `latest.json` (download URLs use `releases/download/<tag>/`, matching `scripts/make-latest-json.mjs`).
+Replace `26.12.1` with the version `npm run version:bump` printed. Pushing that tag runs **Release**: signing-key check, tests, signed `npm run release`, then a GitHub Release. The uploaded names are `3D.File.Library_<version>_x64-setup.exe`, the matching `.exe.sig`, and `latest.json`. `latest.json` points at `releases/download/<version>/3D.File.Library_<version>_x64-setup.exe`. The app reads `latest.json` from `releases/latest/download/latest.json` (`plugins.updater.endpoints`).
 
 **Pull requests and pushes to `main`** run **CI** on `windows-latest` (`npm test`, `npm run test:unit`, `cargo test`) without signing secrets.
 
-Optional dry run without pushing a tag: run the **Release** workflow manually (`workflow_dispatch`) on a branch that already has the intended version, with the **version** input set to that release number and secrets configured.
+To publish without pushing a tag first, run the **Release** workflow manually (`workflow_dispatch`) on the commit you want to ship. Set **version** to that commit’s `YY.MM.N`. This creates the GitHub Release and tag; it is not a side-effect-free dry run. The workflow fails if **version** does not match `package.json`, `tauri.conf.json`, and `Cargo.toml`.
 
 ## Tests
 

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { replaceOnce, replaceVersionNear, validateReleaseTag } from "./version.mjs";
 
 const lf = `{
@@ -58,5 +60,42 @@ assert.match(missing.message, /Missing tag/);
 const vPrefix = validateReleaseTag("v26.11.2", "26.11.2");
 assert.equal(vPrefix.ok, false);
 assert.match(vPrefix.message, /must not use a v prefix/);
+
+const paddedV = validateReleaseTag(" v26.11.2 ", "26.11.2");
+assert.equal(paddedV.ok, false);
+assert.match(paddedV.message, /must not use a v prefix/);
+
+const fullRef = validateReleaseTag("refs/tags/26.11.2", "26.11.2");
+assert.equal(fullRef.ok, false);
+
+const projectVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
+function runCheckTag(args, extraEnv = {}) {
+  const env = { ...process.env, ...extraEnv };
+  delete env.GITHUB_REF_NAME;
+  delete env.TAG;
+  Object.assign(env, extraEnv);
+  return spawnSync(process.execPath, ["scripts/version.mjs", "check-tag", ...args], {
+    encoding: "utf8",
+    env,
+  });
+}
+
+const missingCli = runCheckTag([]);
+assert.notEqual(missingCli.status, 0);
+assert.match(missingCli.stderr, /Missing tag/);
+
+const vCli = runCheckTag([`v${projectVersion}`]);
+assert.notEqual(vCli.status, 0);
+assert.match(vCli.stderr, /must not use a v prefix/);
+
+const matchCli = runCheckTag([projectVersion]);
+assert.equal(matchCli.status, 0, matchCli.stderr);
+
+const fromEnv = runCheckTag([], { GITHUB_REF_NAME: projectVersion });
+assert.equal(fromEnv.status, 0, fromEnv.stderr);
+
+const argvWins = runCheckTag(["0.0.0"], { GITHUB_REF_NAME: projectVersion });
+assert.notEqual(argvWins.status, 0);
 
 console.log("version.test.mjs ok");

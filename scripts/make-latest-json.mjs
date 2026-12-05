@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { releaseNotes, updaterDownloadUrl } from "./release-publish.mjs";
 
 const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const version = conf.version;
@@ -13,16 +14,15 @@ if (!existsSync(sigPath)) {
   process.exit(1);
 }
 
-// GitHub turns spaces in uploaded asset names into dots
-const asset = exe.replace(/ /g, ".");
+const { url } = updaterDownloadUrl(version, name);
 const manifest = {
   version,
-  notes: process.env.RELEASE_NOTES ?? `Release ${version}`,
+  notes: releaseNotes(process.env.RELEASE_NOTES, version),
   pub_date: new Date().toISOString(),
   platforms: {
     "windows-x86_64-nsis": {
       signature: readFileSync(sigPath, "utf8").trim(),
-      url: `https://github.com/rgeldr/3DFileManager/releases/download/${version}/${asset}`,
+      url,
     },
   },
 };
