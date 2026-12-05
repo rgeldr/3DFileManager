@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import * as THREE from "three";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import {
@@ -27,6 +28,30 @@ vi.mock("../api", () => ({
     textPreview: (fileId: number) => textPreview(fileId),
   },
 }));
+
+const minimalStl = `solid test
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 1 0 0
+      vertex 0 1 0
+    endloop
+  endfacet
+endsolid
+`;
+
+vi.mock("three", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("three")>();
+  class MockWebGLRenderer {
+    domElement = document.createElement("canvas");
+    setPixelRatio() {}
+    setSize() {}
+    render() {}
+    dispose() {}
+    forceContextLoss() {}
+  }
+  return { ...actual, WebGLRenderer: MockWebGLRenderer };
+});
 
 afterEach(() => {
   cleanup();
@@ -131,6 +156,79 @@ describe("Viewer text preview", () => {
     );
     expect(await screen.findByText("Text file")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("Viewer mesh preview toolbar", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--viewer-bg", "#191b1c");
+    document.documentElement.style.setProperty("--viewer-mesh", "#b0b3b6");
+    document.documentElement.style.setProperty("--color-accent-contrast", "#ffffff");
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    fetchMock.mockResolvedValue({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(minimalStl).buffer),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows Reset and preset view buttons when the mesh preview is ready", async () => {
+    render(
+      <ThemeProvider>
+        <Viewer
+          file={file({
+            ext: "stl",
+            originalName: "cube.stl",
+            storedRelpath: "cube.stl",
+            absolutePath: "/library/cube.stl",
+            sizeBytes: 100,
+          })}
+        />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Reset view" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Front view" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Top view" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Side view" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Iso view" })).toBeTruthy();
+    expect(screen.getByRole("toolbar", { name: "3D preview views" })).toBeTruthy();
+  });
+
+  it("disposes the trackball and stops the animation loop on unmount", async () => {
+    const dispose = vi.spyOn(TrackballControls.prototype, "dispose");
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const view = render(
+      <ThemeProvider>
+        <Viewer
+          file={file({
+            ext: "stl",
+            originalName: "cube.stl",
+            storedRelpath: "cube.stl",
+            absolutePath: "/library/cube.stl",
+            sizeBytes: 100,
+          })}
+        />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Reset view" })).toBeTruthy();
+    view.unmount();
+    expect(dispose).toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalled();
+    dispose.mockRestore();
+    cancel.mockRestore();
   });
 });
 
