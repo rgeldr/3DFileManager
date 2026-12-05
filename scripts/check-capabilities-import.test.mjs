@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseNamedImports } from "./check-capabilities.mjs";
+import { parseNamedImports } from "./check-capabilities-imports.mjs";
 
 assert.deepEqual(parseNamedImports("check, type Update"), [
   { exported: "check", local: "check" },

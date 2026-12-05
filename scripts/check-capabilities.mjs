@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseNamedImports } from "./check-capabilities-imports.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = path.join(root, "src-tauri/gen/schemas/acl-manifests.json");
@@ -128,18 +129,6 @@ function walkSources(dir, acc = []) {
     else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) acc.push(full);
   }
   return acc;
-}
-
-/** @param {string} clause Braced import list without surrounding braces */
-export function parseNamedImports(clause) {
-  const found = [];
-  for (const part of clause.split(",")) {
-    const trimmed = part.trim();
-    if (!trimmed || /^type\s+/.test(trimmed)) continue;
-    const [exported, local] = trimmed.split(/\s+as\s+/).map((item) => item.trim());
-    found.push({ exported, local: local || exported });
-  }
-  return found;
 }
 
 function importsIn(source) {
