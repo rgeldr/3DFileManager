@@ -6,7 +6,7 @@ Drag **Resize preview** to change how tall the preview is. Double-click that spl
 
 ## What the preview shows
 
-- **stl**, **obj**, and **3mf** files up to 150 MB open as a 3D mesh. Drag to orbit. Files over 150 MB say they are too large to preview.
+- **stl**, **obj**, and **3mf** files up to 150 MB open as a 3D mesh. Drag to rotate freely on all axes. Use **Reset view** or the **Front**, **Top**, **Side**, and **Iso** buttons above the preview to jump to a known angle. Files over 150 MB say they are too large to preview.
 - **png**, **jpg**, and **jpeg** show the image.
 - **txt**, **md**, and **scad** show the first 4KB as text. Control bytes and invalid UTF-8 are omitted.
 - **pdf** shows a PDF badge. There is no in-app PDF viewer.

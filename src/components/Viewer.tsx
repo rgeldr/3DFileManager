@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
@@ -9,7 +8,28 @@ import { api } from "../api";
 import type { FileRow } from "../types";
 import { prepareLoadedPreview } from "../lib/previewMaterials";
 import { addPreviewLights, previewMeshMaterial } from "../lib/previewLights";
+import {
+  applyCameraPreset,
+  applyPrintUpAxis,
+  createPreviewControls,
+  framePreviewGroup,
+  restorePreviewFrame,
+  type PreviewFrame,
+  type PreviewPreset,
+} from "../lib/previewTrackball";
 import { useTheme } from "../theme/ThemeProvider";
+
+export const PREVIEW_VIEW_PRESETS: { preset: PreviewPreset; label: string }[] = [
+  { preset: "front", label: "Front view" },
+  { preset: "top", label: "Top view" },
+  { preset: "side", label: "Side view" },
+  { preset: "iso", label: "Iso view" },
+];
+
+type PreviewViewApi = {
+  reset: () => void;
+  preset: (preset: PreviewPreset) => void;
+};
 
 const MESH = new Set(["stl", "obj", "3mf"]);
 const IMAGE = new Set(["png", "jpg", "jpeg"]);
@@ -105,6 +125,7 @@ export function TextPreview({ fileId }: { fileId: number }) {
 export function Viewer({ file }: { file: FileRow | null }) {
   const { theme } = useTheme();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const previewViewRef = useRef<PreviewViewApi | null>(null);
   const mesh = isMeshPreview(file);
   const loadKey = mesh ? `${file.id}:${file.absolutePath}:${theme}` : "";
   const [load, setLoad] = useState<{ key: string; phase: MeshPhase }>({ key: "", phase: "loading" });
@@ -116,14 +137,15 @@ export function Viewer({ file }: { file: FileRow | null }) {
   useEffect(() => {
     if (!mesh || !file || !host) return;
 
+    previewViewRef.current = null;
     let disposed = false;
     const controller = new AbortController();
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10000);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
+    const controls = createPreviewControls(camera, renderer.domElement);
+    let initialFrame: PreviewFrame | null = null;
     const material = previewMeshMaterial(cssVar("--viewer-mesh"));
     addPreviewLights(scene, camera, cssVar("--color-accent-contrast"));
     const canvas = renderer.domElement;
@@ -143,6 +165,7 @@ export function Viewer({ file }: { file: FileRow | null }) {
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      controls.handleResize();
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -179,18 +202,19 @@ export function Viewer({ file }: { file: FileRow | null }) {
           prepareLoadedPreview(loaded, buffer, cssVar("--viewer-mesh"));
           group.add(loaded);
         }
+        applyPrintUpAxis(group);
         scene.add(group);
-        const box = new THREE.Box3().setFromObject(group);
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-        group.position.sub(center);
-        const radius = Math.max(size.x, size.y, size.z, 1) * 0.6;
-        camera.position.set(radius, radius * 0.75, radius);
-        camera.near = radius / 100;
-        camera.far = radius * 40;
-        camera.lookAt(0, 0, 0);
+        initialFrame = framePreviewGroup(group, camera);
         controls.target.set(0, 0, 0);
         controls.update();
+        previewViewRef.current = {
+          reset: () => {
+            if (initialFrame) restorePreviewFrame(camera, controls, initialFrame);
+          },
+          preset: (preset) => {
+            if (initialFrame) applyCameraPreset(camera, controls, preset, initialFrame.radius);
+          },
+        };
         setLoad({ key: activeKey, phase: "ready" });
       })
       .catch((err: unknown) => {
@@ -204,6 +228,7 @@ export function Viewer({ file }: { file: FileRow | null }) {
       controller.abort();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      previewViewRef.current = null;
       controls.dispose();
       releaseScene(scene, material);
       renderer.forceContextLoss();
@@ -234,6 +259,24 @@ export function Viewer({ file }: { file: FileRow | null }) {
 
   return (
     <div className="viewer">
+      {mesh && phase === "ready" ? (
+        <div className="viewer-toolbar" role="toolbar" aria-label="3D preview views">
+          <button type="button" className="viewer-tool" onClick={() => previewViewRef.current?.reset()}>
+            Reset view
+          </button>
+          {PREVIEW_VIEW_PRESETS.map(({ preset, label }) => (
+            <button
+              key={preset}
+              type="button"
+              className="viewer-tool"
+              aria-label={label}
+              onClick={() => previewViewRef.current?.preset(preset)}
+            >
+              {preset === "iso" ? "Iso" : label.replace(" view", "")}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div ref={setHost} className="viewer-canvas" hidden={!mesh} />
       {imageUrl ? (
         <img

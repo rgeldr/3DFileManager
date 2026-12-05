@@ -91,6 +91,36 @@
   pointer-events: none;
 }
 
+.viewer-toolbar {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  right: var(--space-1);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  pointer-events: auto;
+}
+
+.viewer-tool {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 2px var(--space-1);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--viewer-bg) 88%, var(--color-text) 12%);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.viewer-tool:hover,
+.viewer-tool:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
 .text-preview {
   position: absolute;
   inset: 0;
