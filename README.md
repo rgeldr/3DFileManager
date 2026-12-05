@@ -83,7 +83,32 @@ The signed build writes the installer and `3D.File.Library_<version>_x64-setup.e
 }
 ```
 
-Create a GitHub release tagged with that version and upload the `.exe`, the `.exe.sig`, and `latest.json`. The app reads `latest.json` from the latest release.
+Create a GitHub release tagged with that version and upload the `.exe`, the `.exe.sig`, and `latest.json`. The app reads `latest.json` from the [latest GitHub release](https://github.com/rgeldr/3DFileManager/releases/latest) (`plugins.updater.endpoints` in `src-tauri/tauri.conf.json`).
+
+### CI release (GitHub Actions)
+
+After the workflows in `.github/workflows/` are on `main`, you can publish from a tag instead of building locally.
+
+1. Configure the repository:
+   - **Settings → Secrets and variables → Actions:** add `TAURI_SIGNING_PRIVATE_KEY` (key file contents or path string, same as local PowerShell) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key is password-protected.
+   - **Settings → Actions → General → Workflow permissions:** allow **Read and write permissions** (the release workflow also sets `permissions: contents: write`).
+2. On `main`, bump, merge, tag, and push (tags have **no** `v` prefix):
+
+```powershell
+npm run version:bump
+git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git commit -m "Bump version"
+git push origin main
+git pull origin main
+git tag 26.12.1
+git push origin 26.12.1
+```
+
+Replace `26.12.1` with the version `npm run version:bump` printed. Pushing the tag runs **Release**: tests, signed `npm run release`, then a GitHub Release with `3D.File.Library_<version>_x64-setup.exe`, the matching `.exe.sig`, and `latest.json` (download URLs use `releases/download/<tag>/`, matching `scripts/make-latest-json.mjs`).
+
+**Pull requests and pushes to `main`** run **CI** on `windows-latest` (`npm test`, `npm run test:unit`, `cargo test`) without signing secrets.
+
+Optional dry run without pushing a tag: run the **Release** workflow manually (`workflow_dispatch`) on a branch that already has the intended version, with the **version** input set to that release number and secrets configured.
 
 ## Tests
 

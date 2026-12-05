@@ -61,6 +61,37 @@ function check() {
   console.log(version);
 }
 
+/** @returns {{ ok: true, tag: string } | { ok: false, message: string }} */
+export function validateReleaseTag(tag, projectVersion) {
+  if (tag == null || String(tag).trim() === "") {
+    return { ok: false, message: "Missing tag." };
+  }
+  const raw = String(tag).trim();
+  if (raw.startsWith("v")) {
+    return {
+      ok: false,
+      message: `Tag ${raw} must not use a v prefix. Use ${raw.slice(1)} instead.`,
+    };
+  }
+  if (raw !== projectVersion) {
+    return {
+      ok: false,
+      message: `Tag ${raw} does not match project version ${projectVersion}.`,
+    };
+  }
+  return { ok: true, tag: raw };
+}
+
+function checkTag() {
+  const projectVersion = agreedVersion();
+  const tag = process.argv[3] ?? process.env.GITHUB_REF_NAME ?? process.env.TAG;
+  const result = validateReleaseTag(tag, projectVersion);
+  if (!result.ok) {
+    fail(result.message);
+  }
+  console.log(result.tag);
+}
+
 export function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -133,5 +164,6 @@ if (isMain) {
   const command = process.argv[2];
   if (command === "check") check();
   else if (command === "bump") bump();
-  else fail("Use: node scripts/version.mjs check|bump");
+  else if (command === "check-tag") checkTag();
+  else fail("Use: node scripts/version.mjs check|bump|check-tag [tag]");
 }

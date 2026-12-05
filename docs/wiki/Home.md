@@ -2,7 +2,7 @@
 
 3D File Library is a Windows app for keeping FDM and resin print files in one folder. You can browse that folder, tag files, preview meshes, drag a file into a slicer, and stage files from a Downloads folder before adding them to the library.
 
-Installers are on [GitHub Releases](https://github.com/rgeldr/3DFileManager/releases). Building and publishing a release are described in the [README](https://github.com/rgeldr/3DFileManager#readme).
+Installers are on [GitHub Releases](https://github.com/rgeldr/3DFileManager/releases). Building and publishing a release are described in the [README Release section](https://github.com/rgeldr/3DFileManager#release), including **CI release** steps (`npm run version:bump`, merge to `main`, `git tag <version>`, `git push origin <version>` with no `v` prefix) and the `TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secrets.
 
 ## Guides
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { replaceOnce, replaceVersionNear } from "./version.mjs";
+import { replaceOnce, replaceVersionNear, validateReleaseTag } from "./version.mjs";
 
 const lf = `{
   "name": "3d-file-library",
@@ -43,5 +43,20 @@ const bumpedPrivate = replaceVersionNear(withPrivate, `"name": "3d-file-library"
 assert.match(bumpedPrivate, /"private": true/);
 assert.match(bumpedPrivate, /"version": "26.10.5"/);
 assert.match(bumpedPrivate, /"left-pad": "26.10.4"/);
+
+assert.deepEqual(validateReleaseTag("26.11.2", "26.11.2"), { ok: true, tag: "26.11.2" });
+assert.deepEqual(validateReleaseTag(" 26.12.1 ", "26.12.1"), { ok: true, tag: "26.12.1" });
+
+const mismatch = validateReleaseTag("26.11.3", "26.11.2");
+assert.equal(mismatch.ok, false);
+assert.match(mismatch.message, /does not match project version 26\.11\.2/);
+
+const missing = validateReleaseTag("", "26.11.2");
+assert.equal(missing.ok, false);
+assert.match(missing.message, /Missing tag/);
+
+const vPrefix = validateReleaseTag("v26.11.2", "26.11.2");
+assert.equal(vPrefix.ok, false);
+assert.match(vPrefix.message, /must not use a v prefix/);
 
 console.log("version.test.mjs ok");
