@@ -63,6 +63,13 @@ export interface PreparedDrag {
   iconBytes: number;
 }
 
+export interface FolderDeleteStats {
+  directChildFolders: number;
+  directFiles: number;
+  descendantFolders: number;
+  descendantFiles: number;
+}
+
 export interface FolderRow {
   id: number;
   parentId: number | null;

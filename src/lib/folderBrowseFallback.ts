@@ -26,3 +26,40 @@ export function browseAfterFolderTreeUpdate(
   }
   return { browse: { type: "root" }, notice: FOLDER_REMOVED_NOTICE };
 }
+
+function folderSubtreeIds(rootId: number, folders: FolderRow[]): Set<number> {
+  const byParent = new Map<number | null, FolderRow[]>();
+  for (const folder of folders) {
+    const list = byParent.get(folder.parentId) ?? [];
+    list.push(folder);
+    byParent.set(folder.parentId, list);
+  }
+  const seen = new Set<number>();
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const child of byParent.get(id) ?? []) {
+      stack.push(child.id);
+    }
+  }
+  return seen;
+}
+
+/** Keep browse when deleting a folder outside the current view; fall back when the view was removed. */
+export function browseAfterFolderDelete(
+  deletedFolderId: number,
+  browse: Browse,
+  previousFolders: FolderRow[],
+  nextFolders: FolderRow[],
+): Browse {
+  if (browse.type !== "folder") {
+    return browse;
+  }
+  const removed = folderSubtreeIds(deletedFolderId, previousFolders);
+  if (!removed.has(browse.id)) {
+    return browse;
+  }
+  return browseAfterFolderTreeUpdate(browse, previousFolders, nextFolders).browse;
+}

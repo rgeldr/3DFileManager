@@ -1,4 +1,4 @@
-fn recycle_and_drop_files(
+pub(crate) fn recycle_and_drop_files(
     db: &Mutex<AppDb>,
     items: &[db::TrashItem],
     cancel: &AtomicBool,

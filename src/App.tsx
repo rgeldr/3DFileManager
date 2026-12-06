@@ -15,11 +15,13 @@ import {
   TagColorDialog,
   CreatorDialog,
   DeleteFolderDialog,
+  DeleteFolderTreeDialog,
   DiskProgressDialog,
   DragFailureDialog,
   ErrorDialog,
   FileContextMenu,
   FolderContextMenu,
+  type FolderMenuState,
   FolderTagDialog,
   ImportProgressDialog,
   ImportSummaryDialog,
@@ -115,6 +117,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
     openNewFolderPrompt,
     openRenameFolderPrompt,
     openDeleteFolderConfirm,
+    openDeleteFolderTreeConfirm,
     browseKey,
     onSelect,
     selectedFile,
@@ -139,7 +142,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
     setAddToLibraryPaths,
   } = app;
   const onDownloads = browse.type === "downloads";
-  const [gridFolderMenu, setGridFolderMenu] = useState<{ x: number; y: number; folderId: number } | null>(null);
+  const [gridFolderMenu, setGridFolderMenu] = useState<FolderMenuState | null>(null);
   const thumbQueue = useThumbQueueCount(ready && Boolean(settings?.libraryRoot));
   const subfolders = centerSubfolders({
     folders,
@@ -297,6 +300,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
         onNewInFolder={openNewFolderPrompt}
         onRenameFolder={openRenameFolderPrompt}
         onDeleteFolder={openDeleteFolderConfirm}
+        onDeleteFolderTree={openDeleteFolderTreeConfirm}
         pinned={sidebarPinned}
         onPinnedChange={(next) => {
           setSidebarPinned(next);
@@ -513,7 +517,18 @@ export function AppShell({ app }: { app: LibraryModel }) {
               }}
               onFolderContextMenu={(event, folderId) => {
                 setFileMenu(null);
-                setGridFolderMenu({ x: event.clientX, y: event.clientY, folderId });
+                const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId };
+                setGridFolderMenu(menu);
+                void api.folderDeleteStats(folderId).then((stats) => {
+                  setGridFolderMenu((current) =>
+                    current?.folderId === folderId
+                      ? {
+                          ...current,
+                          emptyDelete: stats.directChildFolders === 0 && stats.directFiles === 0,
+                        }
+                      : current,
+                  );
+                }).catch(() => undefined);
               }}
             />
             )}
@@ -645,6 +660,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <DragFailureDialog app={app} />
       <NamePromptDialog app={app} />
       <DeleteFolderDialog app={app} />
+      <DeleteFolderTreeDialog app={app} />
       <MissingFilesDialog app={app} />
       <DiskProgressDialog app={app} />
       <Toast app={app} />
@@ -656,6 +672,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
         onNewInFolder={openNewFolderPrompt}
         onRenameFolder={openRenameFolderPrompt}
         onDeleteFolder={openDeleteFolderConfirm}
+        onDeleteFolderTree={openDeleteFolderTreeConfirm}
         onTagFolder={onTagFolder}
         onSetCreator={onSetFolderCreator}
         onReveal={onRevealFolder}

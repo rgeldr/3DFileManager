@@ -10,6 +10,7 @@ function renderMenu(menu: FolderMenuState | null) {
     onNewInFolder: vi.fn(),
     onRenameFolder: vi.fn(),
     onDeleteFolder: vi.fn(),
+    onDeleteFolderTree: vi.fn(),
     onTagFolder: vi.fn(),
     onSetCreator: vi.fn(),
     onReveal: vi.fn(),
@@ -21,12 +22,13 @@ function renderMenu(menu: FolderMenuState | null) {
 
 describe("Folder context menu", () => {
   it("offers the existing folder actions for a grid folder", () => {
-    const calls = renderMenu({ x: 12, y: 24, folderId: 7 });
+    const calls = renderMenu({ x: 12, y: 24, folderId: 7, emptyDelete: true });
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
     expect(items).toEqual([
       "New folder",
       "Rename",
       "Delete",
+      "Delete Folder and all sub files/folders",
       "Tag contents…",
       "Set Creator…",
       "Show in Explorer",
@@ -50,6 +52,14 @@ describe("Folder context menu", () => {
     expect(calls.onDeleteFolder).toHaveBeenCalledWith(7);
     fireEvent.click(screen.getByRole("menuitem", { name: "Rescan" }));
     expect(calls.onRescan).toHaveBeenCalledWith(7);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete Folder and all sub files/folders" }));
+    expect(calls.onDeleteFolderTree).toHaveBeenCalledWith(7);
+  });
+
+  it("hides empty-only delete when the folder is not empty", () => {
+    renderMenu({ x: 0, y: 0, folderId: 4, emptyDelete: false });
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Delete Folder and all sub files/folders" })).toBeTruthy();
   });
 
   it("omits rename and delete on the library root", () => {

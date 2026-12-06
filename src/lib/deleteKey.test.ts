@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deleteKeyCommand, deleteKeyFocus, focusedFolderId, isTypingTarget } from "./deleteKey";
+import {
+  deleteKeyCommand,
+  deleteKeyFocus,
+  focusedFolderId,
+  focusedGridFolderId,
+  isTypingTarget,
+} from "./deleteKey";
 
 describe("deleteKeyCommand", () => {
   const ready = {
@@ -9,6 +15,7 @@ describe("deleteKeyCommand", () => {
     focus: "grid" as const,
     selectedCount: 2,
     folderId: 4,
+    gridFolderId: null as number | null,
   };
 
   it("deletes selected files when the grid is focused", () => {
@@ -16,7 +23,11 @@ describe("deleteKeyCommand", () => {
   });
 
   it("deletes the focused folder when the sidebar is focused", () => {
-    expect(deleteKeyCommand({ ...ready, focus: "sidebar", selectedCount: 0 })).toBe("folder");
+    expect(deleteKeyCommand({ ...ready, focus: "sidebar", selectedCount: 0, folderId: 4 })).toBe("folder");
+  });
+
+  it("deletes the focused grid folder when no files are selected", () => {
+    expect(deleteKeyCommand({ ...ready, selectedCount: 0, gridFolderId: 9 })).toBe("folder");
   });
 
   it("does nothing while typing, in a dialog, on the library root, or without a selection", () => {
@@ -54,5 +65,10 @@ describe("deleteKeyCommand", () => {
     expect(deleteKeyFocus(label)).toBe("sidebar");
     expect(focusedFolderId(label)).toBe(12);
     expect(focusedFolderId(tile)).toBeNull();
+    const folderTile = document.createElement("button");
+    folderTile.dataset.gridFolder = "9";
+    grid.appendChild(folderTile);
+    expect(focusedGridFolderId(folderTile)).toBe(9);
+    expect(focusedGridFolderId(label)).toBeNull();
   });
 });

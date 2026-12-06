@@ -413,3 +413,64 @@
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn folder_delete_stats_counts_subtree() {
+        let dir = std::env::temp_dir().join(format!("filelib-del-stats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = open(&dir).unwrap();
+        let root = dir.join("library");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut settings = Settings::default();
+        settings.library_root = Some(root.to_string_lossy().to_string());
+        db.save_settings(&settings).unwrap();
+
+        let parent = db.create_folder(None, "Parent", 0).unwrap();
+        let child = db.create_folder(Some(parent.id), "Child", 0).unwrap();
+        std::fs::create_dir_all(root.join("Parent/Child")).unwrap();
+        std::fs::write(root.join("Parent/a.stl"), b"a").unwrap();
+        db.insert_file("a.stl", "Parent/a.stl", "stl", 1, "sha-a", 1, Some(parent.id), None)
+            .unwrap();
+        std::fs::write(root.join("Parent/Child/b.stl"), b"b").unwrap();
+        db.insert_file("b.stl", "Parent/Child/b.stl", "stl", 1, "sha-b", 1, Some(child.id), None)
+            .unwrap();
+
+        let stats = db.folder_delete_stats(parent.id).unwrap();
+        assert_eq!(stats.direct_child_folders, 1);
+        assert_eq!(stats.direct_files, 1);
+        assert_eq!(stats.descendant_folders, 1);
+        assert_eq!(stats.descendant_files, 2);
+
+        let empty = db.create_folder(None, "Empty", 0).unwrap();
+        std::fs::create_dir_all(root.join("Empty")).unwrap();
+        let empty_stats = db.folder_delete_stats(empty.id).unwrap();
+        assert_eq!(empty_stats.direct_child_folders, 0);
+        assert_eq!(empty_stats.direct_files, 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_folder_subtree_rows_removes_catalog_folders() {
+        let dir = std::env::temp_dir().join(format!("filelib-del-rows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = open(&dir).unwrap();
+        let root = dir.join("library");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut settings = Settings::default();
+        settings.library_root = Some(root.to_string_lossy().to_string());
+        db.save_settings(&settings).unwrap();
+
+        let parent = db.create_folder(None, "Parent", 0).unwrap();
+        let child = db.create_folder(Some(parent.id), "Child", 0).unwrap();
+        db.delete_folder_subtree_rows(parent.id).unwrap();
+        assert!(db
+            .list_folders()
+            .unwrap()
+            .iter()
+            .all(|row| row.id != parent.id && row.id != child.id));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }

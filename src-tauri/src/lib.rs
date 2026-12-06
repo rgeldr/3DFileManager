@@ -109,6 +109,8 @@ pub fn run() {
             create_folder,
             rename_folder,
             delete_folder,
+            folder_delete_stats,
+            delete_folder_tree,
             move_folder,
             list_files,
             missing_files,

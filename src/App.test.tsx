@@ -28,6 +28,12 @@ vi.mock("./api", () => ({
     rescanFolder: vi.fn(async () => ({ cancelled: false })),
     moveFolder: vi.fn(),
     missingFiles: vi.fn(async () => []),
+    folderDeleteStats: vi.fn(async () => ({
+      directChildFolders: 0,
+      directFiles: 0,
+      descendantFolders: 0,
+      descendantFiles: 0,
+    })),
   },
 }));
 
@@ -164,6 +170,7 @@ vi.mock("./components/dialogs", () => ({
   TagColorDialog: () => null,
   CreatorDialog: () => null,
   DeleteFolderDialog: () => null,
+  DeleteFolderTreeDialog: () => null,
   DiskProgressDialog: () => null,
   DragFailureDialog: () => null,
   ErrorDialog: () => null,
@@ -270,6 +277,7 @@ function libraryModel(overrides: Record<string, unknown> = {}): LibraryModel {
     openNewFolderPrompt: noop,
     openRenameFolderPrompt: noop,
     openDeleteFolderConfirm: noop,
+    openDeleteFolderTreeConfirm: noop,
     browseKey: "root",
     onSelect: noop,
     selectedFile: null,

@@ -166,6 +166,39 @@
     }
 
     #[test]
+    fn delete_folder_tree_work_removes_nested_catalog_and_disk() {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Mutex;
+        let (dir, db) = scratch_library("del-tree");
+        let root = dir.join("library");
+        set_library_root_work(&db, &root).unwrap();
+        let parent = add_library_folder(&db, None, "Parent").unwrap();
+        let child = add_library_folder(&db, Some(parent.id), "Child").unwrap();
+        std::fs::write(root.join("Parent/a.stl"), b"a").unwrap();
+        db.insert_file("a.stl", "Parent/a.stl", "stl", 1, "sha-a", 1, Some(parent.id), None)
+            .unwrap();
+        std::fs::write(root.join("Parent/Child/b.stl"), b"b").unwrap();
+        db.insert_file("b.stl", "Parent/Child/b.stl", "stl", 1, "sha-b", 1, Some(child.id), None)
+            .unwrap();
+        let wrapped = Mutex::new(db);
+        let cancelled = delete_folder_tree_work(
+            &wrapped,
+            parent.id,
+            &AtomicBool::new(false),
+            |_| {},
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(!cancelled);
+        let db = wrapped.lock().unwrap();
+        assert!(db.folder_id_by_relpath("Parent").unwrap().is_none());
+        assert!(db.folder_id_by_relpath("Parent/Child").unwrap().is_none());
+        assert!(!root.join("Parent").exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn restore_library_backup_work_round_trips_exported_backup() {
         use std::sync::atomic::AtomicBool;
         let (dir, db) = scratch_library("restore-work");

@@ -1,6 +1,12 @@
 import { useEffect } from "react";
 import { api } from "../api";
-import { deleteKeyCommand, deleteKeyFocus, focusedFolderId, isTypingTarget } from "../lib/deleteKey";
+import {
+  deleteKeyCommand,
+  deleteKeyFocus,
+  focusedFolderId,
+  focusedGridFolderId,
+  isTypingTarget,
+} from "../lib/deleteKey";
 import type { Browse, FileRow } from "../types";
 
 type RunDisk = (opts: {
@@ -31,9 +37,10 @@ export function useKeyboardShortcuts(s: {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const focus = deleteKeyFocus(event.target);
-      const folderId = focus === "sidebar"
+      const sidebarFolderId = focus === "sidebar"
         ? (focusedFolderId(event.target) ?? (browse.type === "folder" ? browse.id : null))
         : null;
+      const gridFolderId = focus === "grid" ? focusedGridFolderId(event.target) : null;
       const command = deleteKeyCommand({
         key: event.key,
         typing: isTypingTarget(event.target),
@@ -42,12 +49,16 @@ export function useKeyboardShortcuts(s: {
         ),
         focus,
         selectedCount: selected.length,
-        folderId,
+        folderId: sidebarFolderId,
+        gridFolderId,
       });
       if (!command) return;
       event.preventDefault();
-      if (command === "folder" && folderId != null) {
-        openDeleteFolderConfirm(folderId);
+      if (command === "folder") {
+        const targetFolderId = sidebarFolderId ?? gridFolderId;
+        if (targetFolderId != null) {
+          openDeleteFolderConfirm(targetFolderId);
+        }
         return;
       }
       const ids = selected;

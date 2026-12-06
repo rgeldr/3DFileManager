@@ -1,7 +1,13 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-export type FolderMenuState = { x: number; y: number; folderId: number | null };
+export type FolderMenuState = {
+  x: number;
+  y: number;
+  folderId: number | null;
+  /** When false, hide empty-only Delete. Undefined until stats load. */
+  emptyDelete?: boolean;
+};
 
 export function FolderContextMenu({
   menu,
@@ -9,6 +15,7 @@ export function FolderContextMenu({
   onNewInFolder,
   onRenameFolder,
   onDeleteFolder,
+  onDeleteFolderTree,
   onTagFolder,
   onSetCreator,
   onReveal,
@@ -19,6 +26,7 @@ export function FolderContextMenu({
   onNewInFolder: (parentId: number | null) => void;
   onRenameFolder: (folderId: number) => void;
   onDeleteFolder: (folderId: number) => void;
+  onDeleteFolderTree: (folderId: number) => void;
   onTagFolder: (folderId: number | null) => void;
   onSetCreator: (folderId: number | null) => void;
   onReveal: (folderId: number | null) => void;
@@ -64,8 +72,17 @@ export function FolderContextMenu({
           <button type="button" role="menuitem" onClick={() => choose(() => onRenameFolder(menu.folderId!))}>
             Rename
           </button>
-          <button type="button" role="menuitem" onClick={() => choose(() => onDeleteFolder(menu.folderId!))}>
-            Delete
+          {menu.emptyDelete !== false ? (
+            <button type="button" role="menuitem" onClick={() => choose(() => onDeleteFolder(menu.folderId!))}>
+              Delete
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => choose(() => onDeleteFolderTree(menu.folderId!))}
+          >
+            Delete Folder and all sub files/folders
           </button>
         </>
       ) : null}

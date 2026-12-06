@@ -384,6 +384,105 @@ impl AppDb {
             .map_err(|e| e.to_string())
     }
 
+    pub fn folder_delete_stats(&self, id: i64) -> Result<super::FolderDeleteStats, String> {
+        let _ = self.folder_relpath(id)?;
+        let direct_child_folders: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM folders WHERE parent_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let direct_files: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM files WHERE folder_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let subtree_total: i64 = self
+            .conn
+            .query_row(
+                "WITH RECURSIVE sub(id) AS (
+                    SELECT ?1
+                    UNION ALL
+                    SELECT fo.id FROM folders fo INNER JOIN sub ON fo.parent_id = sub.id
+                 )
+                 SELECT COUNT(*) FROM sub",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let descendant_files: i64 = self
+            .conn
+            .query_row(
+                "WITH RECURSIVE sub(id) AS (
+                    SELECT ?1
+                    UNION ALL
+                    SELECT fo.id FROM folders fo INNER JOIN sub ON fo.parent_id = sub.id
+                 )
+                 SELECT COUNT(*) FROM files WHERE folder_id IN (SELECT id FROM sub)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(super::FolderDeleteStats {
+            direct_child_folders,
+            direct_files,
+            descendant_folders: subtree_total.saturating_sub(1),
+            descendant_files,
+        })
+    }
+
+    pub fn subtree_file_ids(&self, root_id: i64) -> Result<Vec<i64>, String> {
+        let _ = self.folder_relpath(root_id)?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH RECURSIVE sub(id) AS (
+                    SELECT ?1
+                    UNION ALL
+                    SELECT fo.id FROM folders fo INNER JOIN sub ON fo.parent_id = sub.id
+                 )
+                 SELECT f.id FROM files f WHERE f.folder_id IN (SELECT id FROM sub) ORDER BY f.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let ids = stmt
+            .query_map([root_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<i64>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(ids)
+    }
+
+    pub fn delete_folder_subtree_rows(&self, root_id: i64) -> Result<(), String> {
+        let _ = self.folder_relpath(root_id)?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH RECURSIVE sub(id, depth) AS (
+                    SELECT ?1, 0
+                    UNION ALL
+                    SELECT fo.id, sub.depth + 1 FROM folders fo INNER JOIN sub ON fo.parent_id = sub.id
+                 )
+                 SELECT id FROM sub ORDER BY depth DESC",
+            )
+            .map_err(|e| e.to_string())?;
+        let ids = stmt
+            .query_map([root_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<i64>, _>>()
+            .map_err(|e| e.to_string())?;
+        for folder_id in ids {
+            self.conn
+                .execute("DELETE FROM folders WHERE id = ?1", [folder_id])
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
 }
 
 /// True when a catalog relpath has an empty, `.`, or `..` segment.
