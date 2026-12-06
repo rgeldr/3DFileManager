@@ -62,6 +62,7 @@ vi.mock("./components/MenuBar", () => ({
 
 vi.mock("./components/FileGrid", () => ({
   FileGrid: (props: {
+    onBackgroundContextMenu?: (event: { clientX: number; clientY: number }) => void;
     onFolderContextMenu?: (event: { clientX: number; clientY: number }, folderId: number) => void;
     onOpen?: (file: { id: number }) => void;
     onOpenFolder?: (id: number) => void;
@@ -92,6 +93,10 @@ vi.mock("./components/FileGrid", () => ({
       <div
         data-testid="folder-context-target"
         onContextMenu={(event) => props.onFolderContextMenu?.(event, 4)}
+      />
+      <div
+        data-testid="grid-background-target"
+        onContextMenu={(event) => props.onBackgroundContextMenu?.(event)}
       />
     </div>
   ),
@@ -177,6 +182,20 @@ vi.mock("./components/dialogs", () => ({
   FileContextMenu: () => null,
   FolderContextMenu: ({ menu }: { menu: { folderId: number } | null }) =>
     menu ? <div role="menu">folder {menu.folderId}</div> : null,
+  GridBackgroundContextMenu: ({
+    menu,
+    onRescan,
+  }: {
+    menu: { x: number; y: number } | null;
+    onRescan: () => void;
+  }) =>
+    menu ? (
+      <div role="menu">
+        <button type="button" role="menuitem" onClick={() => onRescan()}>
+          Rescan
+        </button>
+      </div>
+    ) : null,
   FolderTagDialog: () => null,
   ImportProgressDialog: () => null,
   ImportSummaryDialog: () => null,
@@ -479,6 +498,29 @@ describe("AppShell", () => {
     expect(api.setPaneWidths).toHaveBeenCalledWith(240, clampInspector(420, 1600));
     expect(vi.mocked(api.setPaneWidths).mock.calls.at(-1)).toEqual(libraryCall);
     Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+  });
+
+  it("rescans the browsed folder from the grid background menu", async () => {
+    const runDiskOp = vi.fn(async (opts: { run: () => Promise<{ cancelled: boolean }> }) => {
+      await opts.run();
+    });
+    render(
+      <AppShell
+        app={libraryModel({
+          settings: { ...baseSettings, libraryRoot: "/library" },
+          browse: { type: "folder", id: 2 },
+          folders: [{ id: 2, parentId: null, name: "Prints", relpath: "Prints", sortOrder: 0 }],
+          runDiskOp,
+        })}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByTestId("grid-background-target"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rescan" }));
+    expect(runDiskOp).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Rescanning "Prints"...',
+      cancellable: true,
+    }));
+    expect(api.rescanFolder).toHaveBeenCalledWith(2);
   });
 
   it("opens the existing folder menu when a grid folder is right-clicked", () => {

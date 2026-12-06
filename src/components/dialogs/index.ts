@@ -14,4 +14,5 @@ export { DiskProgressDialog } from "./DiskProgressDialog";
 export { Toast } from "./Toast";
 export { FileContextMenu } from "./FileContextMenu";
 export { FolderContextMenu, folderMenuWithDeleteStats, type FolderMenuState } from "./FolderContextMenu";
+export { GridBackgroundContextMenu, type GridBackgroundMenuState } from "./GridBackgroundContextMenu";
 export { ErrorDialog } from "./ErrorDialog";

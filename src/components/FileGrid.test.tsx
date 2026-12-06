@@ -378,6 +378,59 @@ describe("FileGrid", () => {
     scroller.remove();
   });
 
+  it("opens the background menu on whitespace and not on files or folders", () => {
+    const onBackgroundContextMenu = vi.fn();
+    const folder = { id: 4, name: "Clock", parentId: null };
+    const scroller = document.createElement("div");
+    sizeScroller(scroller, 0);
+    document.body.appendChild(scroller);
+    const view = render(
+      <FileGrid
+        {...gridBase({
+          files: [file({ id: 9 })],
+          folders: [folder],
+          scrollRootRef: { current: scroller },
+          onBackgroundContextMenu,
+        })}
+      />,
+      { container: scroller },
+    );
+    fireEvent.contextMenu(scroller);
+    expect(onBackgroundContextMenu).toHaveBeenCalledTimes(1);
+    expect(onBackgroundContextMenu.mock.calls[0][0].defaultPrevented).toBe(true);
+    onBackgroundContextMenu.mockClear();
+    const tile = view.container.querySelector("[data-file-id='9']") as HTMLElement;
+    fireEvent.contextMenu(tile);
+    expect(onBackgroundContextMenu).not.toHaveBeenCalled();
+    const row = view.container.querySelector("[data-folder-id='4']") as HTMLElement;
+    fireEvent.contextMenu(row);
+    expect(onBackgroundContextMenu).not.toHaveBeenCalled();
+    view.unmount();
+    scroller.remove();
+  });
+
+  it("opens the background menu on the empty state", () => {
+    const onBackgroundContextMenu = vi.fn();
+    const scroller = document.createElement("div");
+    sizeScroller(scroller, 0);
+    document.body.appendChild(scroller);
+    const view = render(
+      <FileGrid
+        {...gridBase({
+          files: [],
+          folders: [],
+          scrollRootRef: { current: scroller },
+          onBackgroundContextMenu,
+        })}
+      />,
+      { container: scroller },
+    );
+    fireEvent.contextMenu(view.container.querySelector(".empty") as HTMLElement);
+    expect(onBackgroundContextMenu).toHaveBeenCalledTimes(1);
+    view.unmount();
+    scroller.remove();
+  });
+
   it("opens the app folder menu on right-click and still opens the folder on double-click", () => {
     const onFolderContextMenu = vi.fn();
     const onOpenFolder = vi.fn();
