@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOLDER_ROOT_DROP_ID, legalFolderDrop } from "../lib/folderMove";
 import type { FolderRow } from "../types";
-import { FolderContextMenu } from "./dialogs/FolderContextMenu";
+import { api } from "../api";
+import { FolderContextMenu, folderMenuWithDeleteStats, type FolderMenuState } from "./dialogs/FolderContextMenu";
 import { FolderIcon } from "./FileGridRows";
 import { PinIcon } from "./Inspector";
 import { pointerPastSlop } from "../lib/dragOut";
-
-type FolderContextMenu = { x: number; y: number; folderId: number | null };
 
 const ROOT_KEY = FOLDER_ROOT_DROP_ID;
 export const DOWNLOADS_KEY = "downloads";
@@ -30,6 +29,7 @@ export function Sidebar({
   onNewInFolder,
   onRenameFolder,
   onDeleteFolder,
+  onDeleteFolderTree,
   onTagFolder,
   onSetCreator,
   onReveal,
@@ -50,6 +50,7 @@ export function Sidebar({
   onNewInFolder: (parentId: number | null) => void;
   onRenameFolder: (folderId: number) => void;
   onDeleteFolder: (folderId: number) => void;
+  onDeleteFolderTree: (folderId: number) => void;
   onTagFolder: (folderId: number | null) => void;
   onSetCreator: (folderId: number | null) => void;
   onReveal: (folderId: number | null) => void;
@@ -59,7 +60,8 @@ export function Sidebar({
   onPinnedChange: (pinned: boolean) => void;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT_KEY]));
-  const [contextMenu, setContextMenu] = useState<FolderContextMenu | null>(null);
+  const [contextMenu, setContextMenu] = useState<FolderMenuState | null>(null);
+  const folderMenuToken = useRef(0);
   const [folderDropTarget, setFolderDropTarget] = useState<string | null>(null);
   const [folderDragging, setFolderDragging] = useState(false);
   const [draggingFolderId, setDraggingFolderId] = useState<number | null>(null);
@@ -187,7 +189,15 @@ export function Sidebar({
     event.preventDefault();
     event.stopPropagation();
     onBrowse(browse);
-    setContextMenu({ x: event.clientX, y: event.clientY, folderId });
+    const statsToken = ++folderMenuToken.current;
+    const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId, statsToken };
+    setContextMenu(menu);
+    if (folderId == null) return;
+    void api.folderDeleteStats(folderId).then((stats) => {
+      setContextMenu((current) =>
+        folderMenuWithDeleteStats(current, { folderId, statsToken }, stats),
+      );
+    }).catch(() => undefined);
   };
 
   const onFolderRowPointerDown = (event: React.PointerEvent, folderId: number) => {
@@ -406,6 +416,7 @@ export function Sidebar({
         onNewInFolder={onNewInFolder}
         onRenameFolder={onRenameFolder}
         onDeleteFolder={onDeleteFolder}
+        onDeleteFolderTree={onDeleteFolderTree}
         onTagFolder={onTagFolder}
         onSetCreator={onSetCreator}
         onReveal={onReveal}

@@ -3,7 +3,7 @@ import type { CheckMenuItem } from "@tauri-apps/api/menu";
 import { api } from "../api";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_DETAILS_COLUMNS } from "../lib/detailsColumns";
-import type { Browse, DetailsColumns, DragReport, DownloadRow, FileRow, FolderRow, ImportSummary, LibrarySort, ListDownloadsResult, Settings, TagCount, TagMatchMode, TypeCount, ViewMode } from "../types";
+import type { Browse, DetailsColumns, DragReport, DownloadRow, FileRow, FolderDeleteStats, FolderRow, ImportSummary, LibrarySort, ListDownloadsResult, Settings, TagCount, TagMatchMode, TypeCount, ViewMode } from "../types";
 import { DEFAULT_DOWNLOAD_SORT, type DownloadSort } from "../lib/downloadsSort";
 import {
   acceptHistoryClick,
@@ -17,6 +17,7 @@ import {
 } from "../lib/folderHistory";
 import { downloadsImportNavigation } from "../lib/downloadsImport";
 import { browseContainingFolder, containingFolderPlace } from "../lib/containingFolder";
+import { browseAfterFolderDelete } from "../lib/folderBrowseFallback";
 import { libraryListScope, libraryRefreshKey, librarySearchLimit, tagCountScope, truncateLibraryList } from "../lib/tagFilter";
 import { extsForSelectedTypes, mergeTypeCounts } from "../lib/typeFilter";
 import { useLibraryEffects } from "./useLibraryEffects";
@@ -87,6 +88,9 @@ export function useLibrary() {
   const [folderTagFileCount, setFolderTagFileCount] = useState<number | null>(null);
   const [namePrompt, setNamePrompt] = useState<null | { title: string; value: string; onOk: (value: string) => void }>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<null | { id: number; name: string }>(null);
+  const [deleteTreeConfirm, setDeleteTreeConfirm] = useState<
+    null | { id: number; name: string; stats: FolderDeleteStats }
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [diskDialog, setDiskDialog] = useState<DiskDialog | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -95,6 +99,9 @@ export function useLibrary() {
   filesRef.current = files;
   const foldersRef = useRef(folders);
   foldersRef.current = folders;
+  const browseRef = useRef(browse);
+  browseRef.current = browse;
+  const deleteStatsSeq = useRef(0);
   const historyRef = useRef(history);
   historyRef.current = history;
   const tryStartRef = useRef<() => void>(() => undefined);
@@ -251,12 +258,27 @@ export function useLibrary() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when entering Downloads only
   }, [browse.type]);
 
-  const reloadTree = useCallback(async () => {
+  const reloadTree = useCallback(async (): Promise<FolderRow[]> => {
     const boot = await api.bootstrap();
     setFolders(boot.folders);
     setMissingCount(boot.missingCount);
     setSettings(boot.settings);
+    return boot.folders;
   }, []);
+
+  const finishFolderDelete = useCallback(async (deletedFolderId: number) => {
+    const previousFolders = foldersRef.current;
+    const nextFolders = await reloadTree();
+    const adjusted = browseAfterFolderDelete(
+      deletedFolderId,
+      browseRef.current,
+      previousFolders,
+      nextFolders,
+    );
+    setBrowse(adjusted);
+    setSelected([]);
+    await refreshLists(adjusted);
+  }, [refreshLists, reloadTree, setBrowse, setSelected]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
@@ -394,10 +416,40 @@ export function useLibrary() {
     });
   }, [runDiskOp]);
 
+  const openDeleteFolderTreeConfirm = useCallback((folderId: number) => {
+    const folder = folders.find((item) => item.id === folderId);
+    if (!folder) return;
+    const seq = ++deleteStatsSeq.current;
+    void api
+      .folderDeleteStats(folderId)
+      .then((stats) => {
+        if (deleteStatsSeq.current !== seq) return;
+        setDeleteTreeConfirm({ id: folderId, name: folder.name, stats });
+      })
+      .catch((err) => {
+        if (deleteStatsSeq.current !== seq) return;
+        setError(String(err));
+      });
+  }, [folders]);
+
   const openDeleteFolderConfirm = useCallback((folderId: number) => {
     const folder = folders.find((item) => item.id === folderId);
     if (!folder) return;
-    setDeleteConfirm({ id: folderId, name: folder.name });
+    const seq = ++deleteStatsSeq.current;
+    void api
+      .folderDeleteStats(folderId)
+      .then((stats) => {
+        if (deleteStatsSeq.current !== seq) return;
+        if (stats.directChildFolders === 0 && stats.directFiles === 0) {
+          setDeleteConfirm({ id: folderId, name: folder.name });
+        } else {
+          setDeleteTreeConfirm({ id: folderId, name: folder.name, stats });
+        }
+      })
+      .catch((err) => {
+        if (deleteStatsSeq.current !== seq) return;
+        setError(String(err));
+      });
   }, [folders]);
 
   const performDeleteFolder = useCallback((folderId: number, name: string) => {
@@ -407,13 +459,20 @@ export function useLibrary() {
       success: `Deleted "${name}"`,
       cancelled: "Delete cancelled",
       run: () => api.deleteFolder(folderId),
-      after: async () => {
-        setBrowse({ type: "root" });
-        await refreshLists({ type: "root" });
-      },
-      tree: true,
+      after: async () => finishFolderDelete(folderId),
     });
-  }, [refreshLists, runDiskOp]);
+  }, [finishFolderDelete, runDiskOp]);
+
+  const performDeleteFolderTree = useCallback((folderId: number, name: string) => {
+    void runDiskOp({
+      title: `Deleting "${name}" and contents...`,
+      cancellable: true,
+      success: `Deleted "${name}" and contents`,
+      cancelled: "Delete cancelled",
+      run: () => api.deleteFolderTree(folderId),
+      after: async () => finishFolderDelete(folderId),
+    });
+  }, [finishFolderDelete, runDiskOp]);
 
   const runImportRef = useRef<(paths: string[]) => Promise<void>>(async () => undefined);
 
@@ -492,7 +551,7 @@ export function useLibrary() {
   }, []);
 
   const dialogOpen = Boolean(
-    busy || progress || summary || namePrompt || deleteConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || creatorTarget || dragFailure,
+    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || creatorTarget || dragFailure,
   );
   const dialogBlockRef = useRef(false);
   dialogBlockRef.current = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
@@ -556,12 +615,15 @@ export function useLibrary() {
     sidebarPinned, setSidebarPinned,
     previewHeight, setPreviewHeight, detailsColumns, setDetailsColumns,
     folderTagInput, setFolderTagInput, folderTagFileCount, setFolderTagFileCount,
-    namePrompt, setNamePrompt, deleteConfirm, setDeleteConfirm, error, setError, diskDialog, setDiskDialog,
+    namePrompt, setNamePrompt, deleteConfirm, setDeleteConfirm, deleteTreeConfirm, setDeleteTreeConfirm,
+    error, setError, diskDialog, setDiskDialog,
     toast, setToast, dragRef, filesRef, tryStartRef, prefetchRef, dragPrepCache, actions, themeItems, gridItems,
     thumbNonce, setThumbNonce, thumbGeneration, gridScrollRef, dragIconRef, sidebarWidthRef, inspectorWidthRef,
     previewIconsEnabled, setPreviewIconsEnabled, folderExpandHint, setFolderExpandHint, libraryBusy, diskProgress,
     toastTimer, libraryName, targetFolderId, refreshLists, reloadTree, showToast, runDiskOp, onMoveFolder, openNewFolderPrompt,
-    openRenameFolderPrompt, openRenameFile, openContainingFolder, openDeleteFolderConfirm, performDeleteFolder, runImportRef, refreshListsRef,
+    openRenameFolderPrompt, openRenameFile, openContainingFolder,
+    openDeleteFolderConfirm, openDeleteFolderTreeConfirm, performDeleteFolder, performDeleteFolderTree,
+    runImportRef, refreshListsRef,
     runImport, dialogOpen, browseKey, onSelect, selectedFile, downloadsList, downloadsTruncated, downloadSort, setDownloadSort,
     downloadsSelected, setDownloadsSelected, downloadsMenu, setDownloadsMenu, refreshDownloads, applyDownloadsFolder, selectedDownloadRow,
     addToLibraryPaths, setAddToLibraryPaths, openAddToLibrary, runDownloadsImport,

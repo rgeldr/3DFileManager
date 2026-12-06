@@ -384,6 +384,11 @@ export function FileGrid({
     },
   });
 
+  const folderClick = () => (event: React.MouseEvent) => {
+    onSelectionChange([]);
+    (event.currentTarget as HTMLElement).focus();
+  };
+
   const folderDoubleClick = (id: number) => (event: React.MouseEvent) => {
     event.preventDefault();
     onOpenFolder?.(id);
@@ -423,6 +428,7 @@ export function FileGrid({
                     dataFolderId={item.folder.id}
                     dropHighlight={dropTarget === String(item.folder.id)}
                     dragging={draggingGridFolderId === item.folder.id}
+                    onClick={folderClick()}
                     onDoubleClick={folderDoubleClick(item.folder.id)}
                     onContextMenu={folderContext(item.folder.id)}
                   />
@@ -476,6 +482,7 @@ export function FileGrid({
                     folder={item.folder}
                     dropHighlight={dropTarget === String(item.folder.id)}
                     dragging={draggingGridFolderId === item.folder.id}
+                    onClick={folderClick()}
                     onDoubleClick={folderDoubleClick(item.folder.id)}
                     onContextMenu={folderContext(item.folder.id)}
                   />
@@ -521,6 +528,7 @@ export function FileGrid({
                   title={folder.name}
                   draggable={false}
                   onDragStart={(event) => event.preventDefault()}
+                  onClick={folderClick()}
                   onDoubleClick={folderDoubleClick(folder.id)}
                   onContextMenu={folderContext(folder.id)}
                 >

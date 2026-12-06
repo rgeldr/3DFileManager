@@ -3,6 +3,7 @@ import type {
   Bootstrap,
   FileRow,
   LibraryStats,
+  FolderDeleteStats,
   FolderRow,
   TagColorChoice,
   TagCount,
@@ -51,6 +52,8 @@ export const api = {
     invoke<FolderRow>("create_folder", { parentId, name }),
   renameFolder: (id: number, name: string) => invoke<DiskOutcome>("rename_folder", { id, name }),
   deleteFolder: (id: number) => invoke<DiskOutcome>("delete_folder", { id }),
+  folderDeleteStats: (id: number) => invoke<FolderDeleteStats>("folder_delete_stats", { id }),
+  deleteFolderTree: (id: number) => invoke<DiskOutcome>("delete_folder_tree", { id }),
   moveFolder: (id: number, parentId: number | null) =>
     invoke<DiskOutcome>("move_folder", { id, parentId }),
   listFiles: (args: {

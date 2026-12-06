@@ -200,12 +200,14 @@ export function DetailsFolderRow({
   folder,
   dropHighlight = false,
   dragging = false,
+  onClick,
   onDoubleClick,
   onContextMenu,
 }: {
   folder: FolderRow;
   dropHighlight?: boolean;
   dragging?: boolean;
+  onClick?: (event: React.MouseEvent) => void;
   onDoubleClick?: (event: React.MouseEvent) => void;
   onContextMenu?: (event: React.MouseEvent) => void;
 }) {
@@ -218,6 +220,7 @@ export function DetailsFolderRow({
       title={folder.name}
       draggable={false}
       onDragStart={(event) => event.preventDefault()}
+      onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
     >

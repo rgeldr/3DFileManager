@@ -20,6 +20,8 @@ const api = {
   renameFolder: vi.fn(),
   renameFile: vi.fn(),
   deleteFolder: vi.fn(),
+  folderDeleteStats: vi.fn(),
+  deleteFolderTree: vi.fn(),
   moveFiles: vi.fn(),
   moveFolder: vi.fn(),
   moveLibraryRoot: vi.fn(),
@@ -761,6 +763,12 @@ describe("useLibrary", () => {
   it("opens rename and delete folder prompts for known folders", async () => {
     const folders = [{ id: 2, parentId: null, name: "Prints", relpath: "Prints", sortOrder: 0 }];
     api.bootstrap.mockResolvedValue({ settings, folders, missingCount: 0 });
+    api.folderDeleteStats.mockResolvedValue({
+      directChildFolders: 0,
+      directFiles: 0,
+      descendantFolders: 0,
+      descendantFiles: 0,
+    });
     mockCatalog();
     const { result } = renderHook(() => useLibrary(), { wrapper });
     await waitFor(() => expect(result.current.ready).toBe(true));
@@ -771,7 +779,53 @@ describe("useLibrary", () => {
     act(() => {
       result.current.openDeleteFolderConfirm(2);
     });
-    expect(result.current.deleteConfirm).toEqual({ id: 2, name: "Prints" });
+    await waitFor(() => {
+      expect(result.current.deleteConfirm).toEqual({ id: 2, name: "Prints" });
+    });
+  });
+
+  it("drops a stale folder-delete stats response", async () => {
+    const folders = [
+      { id: 2, parentId: null, name: "Prints", relpath: "Prints", sortOrder: 0 },
+      { id: 3, parentId: null, name: "Minis", relpath: "Minis", sortOrder: 1 },
+    ];
+    api.bootstrap.mockResolvedValue({ settings, folders, missingCount: 0 });
+    mockCatalog();
+    let resolvePrints: (value: unknown) => void = () => undefined;
+    api.folderDeleteStats.mockImplementation((id: number) => {
+      if (id === 2) {
+        return new Promise((resolve) => {
+          resolvePrints = resolve;
+        });
+      }
+      return Promise.resolve({
+        directChildFolders: 0,
+        directFiles: 0,
+        descendantFolders: 0,
+        descendantFiles: 0,
+      });
+    });
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.openDeleteFolderConfirm(2);
+    });
+    act(() => {
+      result.current.openDeleteFolderConfirm(3);
+    });
+    await waitFor(() => {
+      expect(result.current.deleteConfirm).toEqual({ id: 3, name: "Minis" });
+    });
+    await act(async () => {
+      resolvePrints({
+        directChildFolders: 2,
+        directFiles: 4,
+        descendantFolders: 2,
+        descendantFiles: 4,
+      });
+    });
+    expect(result.current.deleteConfirm).toEqual({ id: 3, name: "Minis" });
+    expect(result.current.deleteTreeConfirm).toBeNull();
   });
 
   it("creates a folder from the name prompt", async () => {
@@ -937,16 +991,29 @@ describe("useLibrary", () => {
   });
 
   it("deletes a folder through runDiskOp", async () => {
-    const folders = [{ id: 2, parentId: null, name: "Prints", relpath: "Prints", sortOrder: 0 }];
+    const folders = [
+      { id: 1, parentId: null, name: "Rootish", relpath: "Rootish", sortOrder: 0 },
+      { id: 2, parentId: 1, name: "Prints", relpath: "Rootish/Prints", sortOrder: 0 },
+    ];
     api.bootstrap.mockResolvedValue({ settings, folders, missingCount: 0 });
     mockCatalog();
     api.deleteFolder.mockResolvedValue({ cancelled: false });
+    const nextFolders = [folders[0]];
+    api.bootstrap
+      .mockResolvedValueOnce({ settings, folders, missingCount: 0 })
+      .mockResolvedValue({ settings, folders: nextFolders, missingCount: 0 });
     const { result } = renderHook(() => useLibrary(), { wrapper });
     await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.setBrowse({ type: "folder", id: 1 });
+    });
     await act(async () => {
       result.current.performDeleteFolder(2, "Prints");
     });
     expect(api.deleteFolder).toHaveBeenCalledWith(2);
+    await waitFor(() => {
+      expect(result.current.browse).toEqual({ type: "folder", id: 1 });
+    });
   });
 
   it("ignores rename prompts for missing folders", async () => {

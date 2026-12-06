@@ -167,6 +167,7 @@ async fn delete_folder() {\n\
             ("create_folder", "folders"),
             ("rename_folder", "folders"),
             ("delete_folder", "all"),
+            ("delete_folder_tree", "all"),
             ("move_folder", "folders"),
             ("rescan_library", "all"),
             ("restore_library_backup", "all"),

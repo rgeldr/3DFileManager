@@ -48,6 +48,8 @@ const sampleArgs: Record<string, unknown[]> = {
   createFolder: [null, "New"],
   renameFolder: [1, "Renamed"],
   deleteFolder: [1],
+  folderDeleteStats: [1],
+  deleteFolderTree: [1],
   moveFolder: [1, null],
   listFiles: [
     {

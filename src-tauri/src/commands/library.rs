@@ -59,6 +59,43 @@ pub(crate) fn delete_folder_work(db: &AppDb, id: i64) -> Result<(), String> {
     db.delete_folder(id)
 }
 
+pub(crate) fn folder_delete_stats_work(db: &AppDb, id: i64) -> Result<db::FolderDeleteStats, String> {
+    db.folder_delete_stats(id)
+}
+
+pub(crate) fn delete_folder_tree_work(
+    db: &std::sync::Mutex<AppDb>,
+    id: i64,
+    cancel: &std::sync::atomic::AtomicBool,
+    progress: impl FnMut(relocate::DiskProgress),
+    recycle: impl FnMut(&std::path::Path) -> Result<(), String>,
+) -> Result<bool, String> {
+    let (file_ids, dir) = {
+        let db = db.lock().map_err(|e| e.to_string())?;
+        let dir = db.folder_delete_dir(id)?;
+        let file_ids = db.subtree_file_ids(id)?;
+        (file_ids, dir)
+    };
+    if !file_ids.is_empty() {
+        let items = {
+            let db = db.lock().map_err(|e| e.to_string())?;
+            db.trash_items(&file_ids)?
+        };
+        let cancelled = recycle_and_drop_files(db, &items, cancel, progress, recycle)?;
+        if cancelled {
+            return Ok(true);
+        }
+    }
+    if let Some(dir) = dir {
+        crate::db::remove_folder_tree_dir(&dir)?;
+    }
+    {
+        let db = db.lock().map_err(|e| e.to_string())?;
+        db.delete_folder_subtree_rows(id)?;
+    }
+    Ok(false)
+}
+
 pub(crate) fn rename_folder_work(
     db: &AppDb,
     id: i64,
@@ -220,6 +257,40 @@ async fn delete_folder(app: AppHandle, window: WebviewWindow, id: i64) -> Result
         Ok(DiskOutcome { cancelled: false })
     })
     .await?;
+    emit_library_changed(&app, LibraryChangeKind::All, &source);
+    Ok(result)
+}
+
+#[tauri::command]
+async fn folder_delete_stats(app: AppHandle, id: i64) -> Result<db::FolderDeleteStats, String> {
+    let db = app.state::<AppState>().db.clone();
+    off_ui("folder_delete_stats", move || {
+        let db = db.lock().map_err(|e| e.to_string())?;
+        folder_delete_stats_work(&db, id)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_folder_tree(app: AppHandle, window: WebviewWindow, id: i64) -> Result<DiskOutcome, String> {
+    let source = window.label().to_string();
+    let _timer = CommandTimer::start("delete_folder_tree");
+    let _guard = acquire_disk(&app)?;
+    let cancel = app.state::<AppState>().disk_cancel.clone();
+    let db = app.state::<AppState>().db.clone();
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let cancelled = delete_folder_tree_work(
+            &db,
+            id,
+            &cancel,
+            |progress| emit_disk(&handle, &progress),
+            |path| trash::delete(path).map_err(|err| err.to_string()),
+        )?;
+        Ok::<DiskOutcome, String>(DiskOutcome { cancelled })
+    })
+    .await
+    .map_err(|err| err.to_string())??;
     emit_library_changed(&app, LibraryChangeKind::All, &source);
     Ok(result)
 }

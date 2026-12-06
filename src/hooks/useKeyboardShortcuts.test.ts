@@ -23,10 +23,13 @@ function sidebarFolderTarget(folderId: number) {
   return label;
 }
 
-function gridTarget() {
+function gridTarget(folderId?: number) {
   const grid = document.createElement("div");
   grid.className = "grid-wrap";
   const tile = document.createElement("button");
+  if (folderId != null) {
+    tile.dataset.gridFolder = String(folderId);
+  }
   grid.appendChild(tile);
   document.body.appendChild(grid);
   return tile;
@@ -112,6 +115,54 @@ describe("useKeyboardShortcuts", () => {
       label.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     });
     expect(props.openDeleteFolderConfirm).toHaveBeenCalledWith(12);
+    expect(props.runDiskOp).not.toHaveBeenCalled();
+  });
+
+  it("does not open folder delete for a focused grid file with no selection", () => {
+    const tile = gridTarget();
+    const props = baseProps({ selected: [] });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(props.openDeleteFolderConfirm).not.toHaveBeenCalled();
+    expect(props.runDiskOp).not.toHaveBeenCalled();
+  });
+
+  it("deletes selected files when the focused grid control is a folder", () => {
+    const tile = gridTarget(15);
+    const props = baseProps({ selected: [9] });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(props.runDiskOp).toHaveBeenCalled();
+    expect(props.openDeleteFolderConfirm).not.toHaveBeenCalled();
+  });
+
+  it("ignores Delete in an input inside the grid", () => {
+    const grid = document.createElement("div");
+    grid.className = "grid-wrap";
+    const input = document.createElement("input");
+    grid.appendChild(input);
+    document.body.appendChild(grid);
+    const props = baseProps({ selected: [9] });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(props.openDeleteFolderConfirm).not.toHaveBeenCalled();
+    expect(props.runDiskOp).not.toHaveBeenCalled();
+  });
+
+  it("opens folder delete when a grid folder tile is focused", () => {
+    const tile = gridTarget(15);
+    const props = baseProps({ selected: [] });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(props.openDeleteFolderConfirm).toHaveBeenCalledWith(15);
     expect(props.runDiskOp).not.toHaveBeenCalled();
   });
 

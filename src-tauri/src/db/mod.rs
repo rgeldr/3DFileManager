@@ -63,6 +63,15 @@ pub struct LibraryStats {
     pub size_bytes: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderDeleteStats {
+    pub direct_child_folders: i64,
+    pub direct_files: i64,
+    pub descendant_folders: i64,
+    pub descendant_files: i64,
+}
+
 include!("schema.rs");
 
 pub fn open(data_dir: &Path) -> Result<AppDb, String> {
