@@ -19,6 +19,7 @@ import {
 } from "../lib/gridWindow";
 import { DEFAULT_DETAILS_COLUMNS, detailsColumnTemplate, type DetailsColumnId, type DetailsColumns } from "../lib/detailsColumns";
 import type { FileRow, FolderRow, GridSize, LibrarySort, SortField, ViewMode } from "../types";
+import { isGridBackgroundContextTarget } from "../lib/gridBackgroundContext";
 import {
   DetailsFolderRow,
   DetailsHeader,
@@ -157,6 +158,7 @@ export function FileGrid({
   onSort,
   onContextMenu,
   onFolderContextMenu,
+  onBackgroundContextMenu,
   dropTarget = null,
   draggingGridFolderId = null,
 }: {
@@ -181,6 +183,7 @@ export function FileGrid({
   onSort?: (field: SortField) => void;
   onContextMenu?: (event: React.MouseEvent, file: FileRow) => void;
   onFolderContextMenu?: (event: React.MouseEvent, folderId: number) => void;
+  onBackgroundContextMenu?: (event: React.MouseEvent) => void;
 }) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0, scrollTop: 0 });
@@ -201,6 +204,9 @@ export function FileGrid({
   viewRef.current = view;
   tileRef.current = isGridSize(view) ? TILE_PX[view] : ROW_PX;
   onSelectionChangeRef.current = onSelectionChange;
+  const onBackgroundContextMenuRef = useRef(onBackgroundContextMenu);
+  onBackgroundContextMenuRef.current = onBackgroundContextMenu;
+
 
   useEffect(() => {
     setScrollRoot(scrollRootRef.current);
@@ -367,6 +373,18 @@ export function FileGrid({
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
     };
+  }, [scrollRootRef, items.length, view]);
+
+  useEffect(() => {
+    const root = scrollRootRef.current;
+    if (!root) return;
+    const onMenu = (event: MouseEvent) => {
+      if (!isGridBackgroundContextTarget(event.target, root, event)) return;
+      event.preventDefault();
+      onBackgroundContextMenuRef.current?.(event as unknown as React.MouseEvent);
+    };
+    root.addEventListener("contextmenu", onMenu);
+    return () => root.removeEventListener("contextmenu", onMenu);
   }, [scrollRootRef, items.length, view]);
 
   const fileHandlers = (file: FileRow) => ({

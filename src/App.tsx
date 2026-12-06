@@ -22,7 +22,9 @@ import {
   FileContextMenu,
   FolderContextMenu,
   folderMenuWithDeleteStats,
+  GridBackgroundContextMenu,
   type FolderMenuState,
+  type GridBackgroundMenuState,
   FolderTagDialog,
   ImportProgressDialog,
   ImportSummaryDialog,
@@ -38,7 +40,13 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { useLibrary, type LibraryModel } from "./hooks/useLibrary";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useThumbQueueCount } from "./hooks/useThumbQueueCount";
-import { browseFromSidebarKey, creatorSelectOptions, folderDisplayName, rescanTitle } from "./lib/appFolderHandlers";
+import {
+  browseFromSidebarKey,
+  browseRescanFolderId,
+  creatorSelectOptions,
+  folderDisplayName,
+  rescanTitle,
+} from "./lib/appFolderHandlers";
 import { attachPaneSplitPointer } from "./lib/paneSplitPointer";
 import { INSPECTOR_RAIL_WIDTH } from "./lib/paneWidths";
 import { centerSubfolders, gridEmptyMessage, LIBRARY_SEARCH_LIMIT, nextSort, sortFromDropdown, truncatedSearchMessage } from "./lib/tagFilter";
@@ -144,6 +152,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
   } = app;
   const onDownloads = browse.type === "downloads";
   const [gridFolderMenu, setGridFolderMenu] = useState<FolderMenuState | null>(null);
+  const [gridBackgroundMenu, setGridBackgroundMenu] = useState<GridBackgroundMenuState | null>(null);
   const gridFolderMenuToken = useRef(0);
   const thumbQueue = useThumbQueueCount(ready && Boolean(settings?.libraryRoot));
   const subfolders = centerSubfolders({
@@ -515,10 +524,17 @@ export function AppShell({ app }: { app: LibraryModel }) {
               onContextMenu={(event, file) => {
                 if (!selected.includes(file.id)) onSelect(file.id, "replace");
                 setGridFolderMenu(null);
+                setGridBackgroundMenu(null);
                 setFileMenu({ x: event.clientX, y: event.clientY, fileId: file.id });
+              }}
+              onBackgroundContextMenu={(event) => {
+                setFileMenu(null);
+                setGridFolderMenu(null);
+                setGridBackgroundMenu({ x: event.clientX, y: event.clientY });
               }}
               onFolderContextMenu={(event, folderId) => {
                 setFileMenu(null);
+                setGridBackgroundMenu(null);
                 const statsToken = ++gridFolderMenuToken.current;
                 const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId, statsToken };
                 setGridFolderMenu(menu);
@@ -675,6 +691,11 @@ export function AppShell({ app }: { app: LibraryModel }) {
         onSetCreator={onSetFolderCreator}
         onReveal={onRevealFolder}
         onRescan={onRescanFolder}
+      />
+      <GridBackgroundContextMenu
+        menu={gridBackgroundMenu}
+        onClose={() => setGridBackgroundMenu(null)}
+        onRescan={() => onRescanFolder(browseRescanFolderId(browse))}
       />
       <ErrorDialog app={app} />
     </div>
