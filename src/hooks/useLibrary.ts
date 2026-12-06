@@ -101,6 +101,7 @@ export function useLibrary() {
   foldersRef.current = folders;
   const browseRef = useRef(browse);
   browseRef.current = browse;
+  const deleteStatsSeq = useRef(0);
   const historyRef = useRef(history);
   historyRef.current = history;
   const tryStartRef = useRef<() => void>(() => undefined);
@@ -418,27 +419,37 @@ export function useLibrary() {
   const openDeleteFolderTreeConfirm = useCallback((folderId: number) => {
     const folder = folders.find((item) => item.id === folderId);
     if (!folder) return;
+    const seq = ++deleteStatsSeq.current;
     void api
       .folderDeleteStats(folderId)
       .then((stats) => {
+        if (deleteStatsSeq.current !== seq) return;
         setDeleteTreeConfirm({ id: folderId, name: folder.name, stats });
       })
-      .catch((err) => setError(String(err)));
+      .catch((err) => {
+        if (deleteStatsSeq.current !== seq) return;
+        setError(String(err));
+      });
   }, [folders]);
 
   const openDeleteFolderConfirm = useCallback((folderId: number) => {
     const folder = folders.find((item) => item.id === folderId);
     if (!folder) return;
+    const seq = ++deleteStatsSeq.current;
     void api
       .folderDeleteStats(folderId)
       .then((stats) => {
+        if (deleteStatsSeq.current !== seq) return;
         if (stats.directChildFolders === 0 && stats.directFiles === 0) {
           setDeleteConfirm({ id: folderId, name: folder.name });
         } else {
           setDeleteTreeConfirm({ id: folderId, name: folder.name, stats });
         }
       })
-      .catch((err) => setError(String(err)));
+      .catch((err) => {
+        if (deleteStatsSeq.current !== seq) return;
+        setError(String(err));
+      });
   }, [folders]);
 
   const performDeleteFolder = useCallback((folderId: number, name: string) => {

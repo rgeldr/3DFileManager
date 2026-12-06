@@ -5,9 +5,29 @@ export type FolderMenuState = {
   x: number;
   y: number;
   folderId: number | null;
-  /** When false, hide empty-only Delete. Undefined until stats load. */
+  /** Matches the stats request that opened this menu. */
+  statsToken?: number;
+  /** True only after stats show the folder has no direct children. */
   emptyDelete?: boolean;
 };
+
+export function folderMenuWithDeleteStats(
+  current: FolderMenuState | null,
+  request: { folderId: number; statsToken: number },
+  stats: { directChildFolders: number; directFiles: number },
+): FolderMenuState | null {
+  if (
+    current == null
+    || current.statsToken !== request.statsToken
+    || current.folderId !== request.folderId
+  ) {
+    return current;
+  }
+  return {
+    ...current,
+    emptyDelete: stats.directChildFolders === 0 && stats.directFiles === 0,
+  };
+}
 
 export function FolderContextMenu({
   menu,
@@ -72,7 +92,7 @@ export function FolderContextMenu({
           <button type="button" role="menuitem" onClick={() => choose(() => onRenameFolder(menu.folderId!))}>
             Rename
           </button>
-          {menu.emptyDelete !== false ? (
+          {menu.emptyDelete === true ? (
             <button type="button" role="menuitem" onClick={() => choose(() => onDeleteFolder(menu.folderId!))}>
               Delete
             </button>

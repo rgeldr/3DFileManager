@@ -70,11 +70,11 @@ pub(crate) fn delete_folder_tree_work(
     progress: impl FnMut(relocate::DiskProgress),
     recycle: impl FnMut(&std::path::Path) -> Result<(), String>,
 ) -> Result<bool, String> {
-    let (file_ids, rel) = {
+    let (file_ids, dir) = {
         let db = db.lock().map_err(|e| e.to_string())?;
-        let rel = db.folder_relpath(id)?;
+        let dir = db.folder_delete_dir(id)?;
         let file_ids = db.subtree_file_ids(id)?;
-        (file_ids, rel)
+        (file_ids, dir)
     };
     if !file_ids.is_empty() {
         let items = {
@@ -86,13 +86,8 @@ pub(crate) fn delete_folder_tree_work(
             return Ok(true);
         }
     }
-    let dir = {
-        let db = db.lock().map_err(|e| e.to_string())?;
-        let root = db.library_root()?;
-        root.join(&rel)
-    };
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    if let Some(dir) = dir {
+        crate::db::remove_folder_tree_dir(&dir)?;
     }
     {
         let db = db.lock().map_err(|e| e.to_string())?;

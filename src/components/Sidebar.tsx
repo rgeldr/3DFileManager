@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOLDER_ROOT_DROP_ID, legalFolderDrop } from "../lib/folderMove";
 import type { FolderRow } from "../types";
 import { api } from "../api";
-import { FolderContextMenu, type FolderMenuState } from "./dialogs/FolderContextMenu";
+import { FolderContextMenu, folderMenuWithDeleteStats, type FolderMenuState } from "./dialogs/FolderContextMenu";
 import { FolderIcon } from "./FileGridRows";
 import { PinIcon } from "./Inspector";
 import { pointerPastSlop } from "../lib/dragOut";
@@ -61,6 +61,7 @@ export function Sidebar({
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT_KEY]));
   const [contextMenu, setContextMenu] = useState<FolderMenuState | null>(null);
+  const folderMenuToken = useRef(0);
   const [folderDropTarget, setFolderDropTarget] = useState<string | null>(null);
   const [folderDragging, setFolderDragging] = useState(false);
   const [draggingFolderId, setDraggingFolderId] = useState<number | null>(null);
@@ -188,17 +189,13 @@ export function Sidebar({
     event.preventDefault();
     event.stopPropagation();
     onBrowse(browse);
-    const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId };
+    const statsToken = ++folderMenuToken.current;
+    const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId, statsToken };
     setContextMenu(menu);
     if (folderId == null) return;
     void api.folderDeleteStats(folderId).then((stats) => {
       setContextMenu((current) =>
-        current?.folderId === folderId
-          ? {
-              ...current,
-              emptyDelete: stats.directChildFolders === 0 && stats.directFiles === 0,
-            }
-          : current,
+        folderMenuWithDeleteStats(current, { folderId, statsToken }, stats),
       );
     }).catch(() => undefined);
   };

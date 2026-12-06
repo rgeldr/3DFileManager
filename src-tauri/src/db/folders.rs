@@ -483,6 +483,40 @@ impl AppDb {
         Ok(())
     }
 
+    /// Directory to remove for a folder delete, or `None` when it is already gone.
+    /// Rejects `..`, absolute paths, and symlinks or junctions so the delete cannot
+    /// leave the library root.
+    pub fn folder_delete_dir(&self, id: i64) -> Result<Option<PathBuf>, String> {
+        let rel = self.folder_relpath(id)?;
+        if folder_rel_escapes(&rel) || rel.as_bytes().contains(&0) {
+            return Err("That folder is outside the library.".into());
+        }
+        let rel_path = Path::new(&rel);
+        if rel_path.is_absolute() {
+            return Err("That folder is outside the library.".into());
+        }
+        let root = self.library_root()?;
+        let joined = root.join(rel_path);
+        match std::fs::symlink_metadata(&joined) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.to_string()),
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || directory_reparse(&joined) {
+                    return Err("That folder is outside the library.".into());
+                }
+                if !meta.is_dir() {
+                    return Err("That folder is outside the library.".into());
+                }
+            }
+        }
+        let root_canon = root.canonicalize().map_err(|e| e.to_string())?;
+        let path = joined.canonicalize().map_err(|e| e.to_string())?;
+        if !path.starts_with(&root_canon) {
+            return Err("That folder is outside the library.".into());
+        }
+        Ok(Some(path))
+    }
+
 }
 
 /// True when a catalog relpath has an empty, `.`, or `..` segment.
@@ -491,4 +525,71 @@ impl AppDb {
 fn folder_rel_escapes(rel: &str) -> bool {
     rel.split(['/', '\\'])
         .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+fn directory_reparse(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            return false;
+        };
+        let attributes = meta.file_attributes();
+        return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+            && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn link_or_reparse(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => true,
+        Ok(_) => directory_reparse(path),
+        Err(_) => false,
+    }
+}
+
+fn unlink_without_following(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(_) => std::fs::remove_dir(path).map_err(|e| e.to_string()),
+    }
+}
+
+/// Remove a real directory. Symlinks and junctions are unlinked, not followed.
+pub(crate) fn remove_folder_tree_dir(dir: &Path) -> Result<(), String> {
+    if link_or_reparse(dir) {
+        return Err("That folder is outside the library.".into());
+    }
+    let meta = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    if !meta.is_dir() {
+        return Err("That folder is outside the library.".into());
+    }
+    remove_dir_entries(dir)?;
+    std::fs::remove_dir(dir).map_err(|e| e.to_string())
+}
+
+fn remove_dir_entries(dir: &Path) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if link_or_reparse(&path) {
+            unlink_without_following(&path)?;
+            continue;
+        }
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if meta.is_dir() {
+            remove_dir_entries(&path)?;
+            std::fs::remove_dir(&path).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }

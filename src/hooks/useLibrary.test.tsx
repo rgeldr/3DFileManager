@@ -784,6 +784,50 @@ describe("useLibrary", () => {
     });
   });
 
+  it("drops a stale folder-delete stats response", async () => {
+    const folders = [
+      { id: 2, parentId: null, name: "Prints", relpath: "Prints", sortOrder: 0 },
+      { id: 3, parentId: null, name: "Minis", relpath: "Minis", sortOrder: 1 },
+    ];
+    api.bootstrap.mockResolvedValue({ settings, folders, missingCount: 0 });
+    mockCatalog();
+    let resolvePrints: (value: unknown) => void = () => undefined;
+    api.folderDeleteStats.mockImplementation((id: number) => {
+      if (id === 2) {
+        return new Promise((resolve) => {
+          resolvePrints = resolve;
+        });
+      }
+      return Promise.resolve({
+        directChildFolders: 0,
+        directFiles: 0,
+        descendantFolders: 0,
+        descendantFiles: 0,
+      });
+    });
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.openDeleteFolderConfirm(2);
+    });
+    act(() => {
+      result.current.openDeleteFolderConfirm(3);
+    });
+    await waitFor(() => {
+      expect(result.current.deleteConfirm).toEqual({ id: 3, name: "Minis" });
+    });
+    await act(async () => {
+      resolvePrints({
+        directChildFolders: 2,
+        directFiles: 4,
+        descendantFolders: 2,
+        descendantFiles: 4,
+      });
+    });
+    expect(result.current.deleteConfirm).toEqual({ id: 3, name: "Minis" });
+    expect(result.current.deleteTreeConfirm).toBeNull();
+  });
+
   it("creates a folder from the name prompt", async () => {
     api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
     mockCatalog();

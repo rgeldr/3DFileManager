@@ -30,8 +30,9 @@ export function focusedGridFolderId(target: EventTarget | null): number | null {
   if (!(target instanceof Element)) return null;
   if (!target.closest(".grid-wrap")) return null;
   const raw = target.closest("[data-grid-folder]")?.getAttribute("data-grid-folder") ?? "";
+  if (!/^[1-9]\d*$/.test(raw)) return null;
   const id = Number(raw);
-  return Number.isFinite(id) ? id : null;
+  return Number.isSafeInteger(id) ? id : null;
 }
 
 export function deleteKeyCommand(input: {

@@ -61,5 +61,22 @@ export function browseAfterFolderDelete(
   if (!removed.has(browse.id)) {
     return browse;
   }
-  return browseAfterFolderTreeUpdate(browse, previousFolders, nextFolders).browse;
+  if (nextFolders.some((folder) => folder.id === browse.id)) {
+    return browse;
+  }
+  const previousById = new Map(previousFolders.map((folder) => [folder.id, folder]));
+  const nextIds = new Set(nextFolders.map((folder) => folder.id));
+  let current: number | null = browse.id;
+  const seen = new Set<number>();
+  while (current != null && !seen.has(current)) {
+    seen.add(current);
+    const row = previousById.get(current);
+    if (!row) break;
+    if (row.parentId != null && nextIds.has(row.parentId)) {
+      return { type: "folder", id: row.parentId };
+    }
+    if (row.parentId == null) return { type: "root" };
+    current = row.parentId;
+  }
+  return { type: "root" };
 }

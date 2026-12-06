@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FolderContextMenu, type FolderMenuState } from "./FolderContextMenu";
+import { FolderContextMenu, folderMenuWithDeleteStats, type FolderMenuState } from "./FolderContextMenu";
 
 afterEach(cleanup);
 
@@ -60,6 +60,27 @@ describe("Folder context menu", () => {
     renderMenu({ x: 0, y: 0, folderId: 4, emptyDelete: false });
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Delete Folder and all sub files/folders" })).toBeTruthy();
+  });
+
+  it("hides empty-only delete until stats say the folder is empty", () => {
+    renderMenu({ x: 0, y: 0, folderId: 4, statsToken: 1 });
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Delete Folder and all sub files/folders" })).toBeTruthy();
+  });
+
+  it("ignores folder stats that belong to an older menu", () => {
+    const open = { x: 1, y: 2, folderId: 4, statsToken: 2 };
+    const stats = { directChildFolders: 0, directFiles: 0 };
+    expect(folderMenuWithDeleteStats(open, { folderId: 4, statsToken: 1 }, stats)).toEqual(open);
+    expect(folderMenuWithDeleteStats(open, { folderId: 9, statsToken: 2 }, stats)).toEqual(open);
+    expect(folderMenuWithDeleteStats(null, { folderId: 4, statsToken: 2 }, stats)).toBeNull();
+    expect(folderMenuWithDeleteStats(open, { folderId: 4, statsToken: 2 }, stats)).toEqual({
+      ...open,
+      emptyDelete: true,
+    });
+    expect(
+      folderMenuWithDeleteStats(open, { folderId: 4, statsToken: 2 }, { directChildFolders: 1, directFiles: 0 }),
+    ).toEqual({ ...open, emptyDelete: false });
   });
 
   it("omits rename and delete on the library root", () => {

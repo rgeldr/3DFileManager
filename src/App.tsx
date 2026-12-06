@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { Breadcrumb } from "./components/Breadcrumb";
@@ -21,6 +21,7 @@ import {
   ErrorDialog,
   FileContextMenu,
   FolderContextMenu,
+  folderMenuWithDeleteStats,
   type FolderMenuState,
   FolderTagDialog,
   ImportProgressDialog,
@@ -143,6 +144,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
   } = app;
   const onDownloads = browse.type === "downloads";
   const [gridFolderMenu, setGridFolderMenu] = useState<FolderMenuState | null>(null);
+  const gridFolderMenuToken = useRef(0);
   const thumbQueue = useThumbQueueCount(ready && Boolean(settings?.libraryRoot));
   const subfolders = centerSubfolders({
     folders,
@@ -517,16 +519,12 @@ export function AppShell({ app }: { app: LibraryModel }) {
               }}
               onFolderContextMenu={(event, folderId) => {
                 setFileMenu(null);
-                const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId };
+                const statsToken = ++gridFolderMenuToken.current;
+                const menu: FolderMenuState = { x: event.clientX, y: event.clientY, folderId, statsToken };
                 setGridFolderMenu(menu);
                 void api.folderDeleteStats(folderId).then((stats) => {
                   setGridFolderMenu((current) =>
-                    current?.folderId === folderId
-                      ? {
-                          ...current,
-                          emptyDelete: stats.directChildFolders === 0 && stats.directFiles === 0,
-                        }
-                      : current,
+                    folderMenuWithDeleteStats(current, { folderId, statsToken }, stats),
                   );
                 }).catch(() => undefined);
               }}

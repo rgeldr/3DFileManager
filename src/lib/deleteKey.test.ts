@@ -22,6 +22,16 @@ describe("deleteKeyCommand", () => {
     expect(deleteKeyCommand(ready)).toBe("files");
   });
 
+  it("deletes selected files even when a grid folder is also focused", () => {
+    expect(deleteKeyCommand({ ...ready, selectedCount: 2, gridFolderId: 9 })).toBe("files");
+  });
+
+  it("uses the sidebar folder when the sidebar is focused", () => {
+    expect(
+      deleteKeyCommand({ ...ready, focus: "sidebar", selectedCount: 0, folderId: 4, gridFolderId: 9 }),
+    ).toBe("folder");
+  });
+
   it("deletes the focused folder when the sidebar is focused", () => {
     expect(deleteKeyCommand({ ...ready, focus: "sidebar", selectedCount: 0, folderId: 4 })).toBe("folder");
   });
@@ -70,5 +80,14 @@ describe("deleteKeyCommand", () => {
     grid.appendChild(folderTile);
     expect(focusedGridFolderId(folderTile)).toBe(9);
     expect(focusedGridFolderId(label)).toBeNull();
+    expect(focusedGridFolderId(tile)).toBeNull();
+    const blank = document.createElement("button");
+    blank.setAttribute("data-grid-folder", "");
+    grid.appendChild(blank);
+    expect(focusedGridFolderId(blank)).toBeNull();
+    const zero = document.createElement("button");
+    zero.setAttribute("data-grid-folder", "0");
+    grid.appendChild(zero);
+    expect(focusedGridFolderId(zero)).toBeNull();
   });
 });

@@ -436,7 +436,7 @@
         db.insert_file("b.stl", "Parent/Child/b.stl", "stl", 1, "sha-b", 1, Some(child.id), None)
             .unwrap();
 
-        let stats = db.folder_delete_stats(parent.id).unwrap();
+        let stats: FolderDeleteStats = db.folder_delete_stats(parent.id).unwrap();
         assert_eq!(stats.direct_child_folders, 1);
         assert_eq!(stats.direct_files, 1);
         assert_eq!(stats.descendant_folders, 1);
