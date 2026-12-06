@@ -207,24 +207,51 @@
             .unwrap();
     }
 
-    fn link_dir(target: &std::path::Path, link: &std::path::Path) -> bool {
+    fn link_dir(target: &std::path::Path, link: &std::path::Path) -> Result<(), String> {
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(target, link).is_ok()
+            std::os::unix::fs::symlink(target, link).map_err(|err| err.to_string())
         }
         #[cfg(windows)]
         {
-            std::process::Command::new("cmd")
-                .args([
-                    "/C",
-                    "mklink",
-                    "/J",
-                    &link.display().to_string(),
-                    &target.display().to_string(),
-                ])
-                .status()
-                .map(|status| status.success())
-                .unwrap_or(false)
+            let link_s = link.display().to_string();
+            let target_s = target.display().to_string();
+            let plain = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J", &link_s, &target_s])
+                .output()
+                .map_err(|err| err.to_string())?;
+            if plain.status.success() {
+                return Ok(());
+            }
+            let quoted = std::process::Command::new("cmd")
+                .arg("/C")
+                .arg(format!("mklink /J \"{link_s}\" \"{target_s}\""))
+                .output()
+                .map_err(|err| err.to_string())?;
+            if quoted.status.success() {
+                return Ok(());
+            }
+            let ps = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command"])
+                .arg(format!(
+                    "New-Item -Force -ItemType Junction -Path '{link_s}' -Target '{target_s}' | Out-Null"
+                ))
+                .output()
+                .map_err(|err| err.to_string())?;
+            if ps.status.success() {
+                return Ok(());
+            }
+            Err(format!(
+                "could not create junction {link_s} -> {target_s}\nmklink {}: {} {}\nquoted {}: {} {}\npowershell {}: {}",
+                plain.status,
+                String::from_utf8_lossy(&plain.stdout),
+                String::from_utf8_lossy(&plain.stderr),
+                quoted.status,
+                String::from_utf8_lossy(&quoted.stdout),
+                String::from_utf8_lossy(&quoted.stderr),
+                ps.status,
+                String::from_utf8_lossy(&ps.stderr),
+            ))
         }
     }
 
@@ -297,7 +324,7 @@
         std::fs::write(outside.join("keep.txt"), b"keep").unwrap();
         let folder_path = root.join("Parent");
         std::fs::remove_dir_all(&folder_path).unwrap();
-        assert!(link_dir(&outside, &folder_path), "directory link");
+        link_dir(&outside, &folder_path).expect("directory link");
         let wrapped = Mutex::new(db);
         let err = delete_folder_tree_work(
             &wrapped,
@@ -323,12 +350,12 @@
         let root = dir.join("library");
         set_library_root_work(&db, &root).unwrap();
         let parent = add_library_folder(&db, None, "Parent").unwrap();
-        std::fs::write(root.join("Parent/notes.txt"), b"junk").unwrap();
+        std::fs::write(root.join("Parent").join("notes.txt"), b"junk").unwrap();
         let outside = dir.join("nested-secret");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("keep.txt"), b"keep").unwrap();
-        let link = root.join("Parent/link");
-        assert!(link_dir(&outside, &link), "nested directory link");
+        let link = root.join("Parent").join("link");
+        link_dir(&outside, &link).expect("nested directory link");
         let wrapped = Mutex::new(db);
         let cancelled = delete_folder_tree_work(
             &wrapped,
