@@ -384,7 +384,7 @@ impl AppDb {
             .map_err(|e| e.to_string())
     }
 
-    pub fn folder_delete_stats(&self, id: i64) -> Result<super::FolderDeleteStats, String> {
+    pub fn folder_delete_stats(&self, id: i64) -> Result<FolderDeleteStats, String> {
         let _ = self.folder_relpath(id)?;
         let direct_child_folders: i64 = self
             .conn
@@ -428,7 +428,7 @@ impl AppDb {
                 |r| r.get(0),
             )
             .map_err(|e| e.to_string())?;
-        Ok(super::FolderDeleteStats {
+        Ok(FolderDeleteStats {
             direct_child_folders,
             direct_files,
             descendant_folders: subtree_total.saturating_sub(1),
