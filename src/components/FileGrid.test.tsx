@@ -421,11 +421,15 @@ describe("FileGrid", () => {
           folders: [],
           scrollRootRef: { current: scroller },
           onBackgroundContextMenu,
+          onClearFilters: () => undefined,
         })}
       />,
       { container: scroller },
     );
     fireEvent.contextMenu(view.container.querySelector(".empty") as HTMLElement);
+    expect(onBackgroundContextMenu).toHaveBeenCalledTimes(1);
+    onBackgroundContextMenu.mockClear();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Clear filters" }));
     expect(onBackgroundContextMenu).toHaveBeenCalledTimes(1);
     view.unmount();
     scroller.remove();

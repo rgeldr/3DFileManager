@@ -24,6 +24,7 @@ describe("appFolderHandlers", () => {
   it("browseRescanFolderId is null at root and the folder id when browsing a folder", () => {
     expect(browseRescanFolderId({ type: "root" })).toBeNull();
     expect(browseRescanFolderId({ type: "folder", id: 2 })).toBe(2);
+    expect(browseRescanFolderId({ type: "downloads" })).toBeNull();
   });
 
   it("rescanTitle matches rescan disk dialog copy", () => {

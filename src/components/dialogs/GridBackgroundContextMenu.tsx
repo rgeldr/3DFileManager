@@ -27,11 +27,14 @@ export function GridBackgroundContextMenu({
       if (el?.contains(event.target as Node)) return;
       close();
     };
+    const onScroll = () => close();
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [menu]);
 

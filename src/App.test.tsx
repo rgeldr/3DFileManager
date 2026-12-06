@@ -523,6 +523,43 @@ describe("AppShell", () => {
     expect(api.rescanFolder).toHaveBeenCalledWith(2);
   });
 
+  it("rescans the library from the grid background when browse is root", async () => {
+    const runDiskOp = vi.fn(async (opts: { run: () => Promise<{ cancelled: boolean }> }) => {
+      await opts.run();
+    });
+    render(
+      <AppShell
+        app={libraryModel({
+          settings: { ...baseSettings, libraryRoot: "/library" },
+          browse: { type: "root" },
+          libraryName: "Library",
+          runDiskOp,
+        })}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByTestId("grid-background-target"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rescan" }));
+    expect(runDiskOp).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Rescanning "Library"...',
+    }));
+    expect(api.rescanLibrary).toHaveBeenCalled();
+    expect(api.rescanFolder).not.toHaveBeenCalled();
+  });
+
+  it("closes the grid background menu when a file menu opens", () => {
+    render(
+      <AppShell
+        app={libraryModel({
+          settings: { ...baseSettings, libraryRoot: "/library" },
+        })}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByTestId("grid-background-target"));
+    expect(screen.getByRole("menuitem", { name: "Rescan" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "fg-file-menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Rescan" })).toBeNull();
+  });
+
   it("opens the existing folder menu when a grid folder is right-clicked", () => {
     render(
       <AppShell

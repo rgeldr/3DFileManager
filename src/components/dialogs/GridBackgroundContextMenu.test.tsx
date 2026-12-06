@@ -32,12 +32,20 @@ describe("GridBackgroundContextMenu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("closes on Escape", () => {
+  it("closes on Escape, outside pointer, and scroll, and stays open for a click inside", () => {
     const onClose = vi.fn();
     render(
       <GridBackgroundContextMenu menu={{ x: 0, y: 0 }} onClose={onClose} onRescan={() => undefined} />,
     );
+    fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Rescan" }));
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    onClose.mockClear();
+    fireEvent.pointerDown(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    onClose.mockClear();
+    fireEvent.scroll(document);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

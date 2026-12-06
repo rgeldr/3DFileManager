@@ -379,7 +379,7 @@ export function FileGrid({
     const root = scrollRootRef.current;
     if (!root) return;
     const onMenu = (event: MouseEvent) => {
-      if (!isGridBackgroundContextTarget(event.target, root)) return;
+      if (!isGridBackgroundContextTarget(event.target, root, event)) return;
       event.preventDefault();
       onBackgroundContextMenuRef.current?.(event as unknown as React.MouseEvent);
     };
