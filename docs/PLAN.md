@@ -151,6 +151,125 @@ No wiki change required unless Jason wants Library-Maintenance updated (out of s
 
 ---
 
+## Main grid — Rescan in context menu (parity with sidebar)
+
+**Status:** not started (plan only). Implementation waits on Jason’s approval of this PR.
+
+**Problem (Jason).** Users expect **Rescan** in the main grid / file view context menu, with the **same behavior** as the sidebar folder tree (folder-scoped rescan vs whole-library rescan, disk progress dialog, refresh after finish).
+
+### Investigation — what exists today
+
+| Surface | Rescan today? | How it works | Key locations |
+| --- | --- | --- | --- |
+| **Sidebar folder row** | Yes | Right-click → shared `FolderContextMenu` → `onRescan(folderId)` from `App.tsx`. | ```184:201:src/components/Sidebar.tsx```, ```413:424:src/components/Sidebar.tsx``` |
+| **Sidebar library root row** | Yes | Same menu with `folderId: null` → `api.rescanLibrary()`. | ```399:399:src/components/Sidebar.tsx``` |
+| **Grid folder tile / list row / details folder row** | **Yes (already wired)** | Right-click on `[data-folder-id]` → `onFolderContextMenu` in `App.tsx` → `gridFolderMenu` → **same** `FolderContextMenu` with `onRescan={onRescanFolder}`. All grid sizes (`medium` / `large` / `extraLarge`) plus `list` and `details` use `folderContext(id)` in `FileGrid.tsx`. | ```397:400:src/components/FileGrid.tsx```, ```520:530:src/App.tsx```, ```667:678:src/App.tsx```, ```118:119:src/components/dialogs/FolderContextMenu.tsx``` |
+| **Shared rescan handler** | Yes | `onRescanFolder` → `runDiskOp` + `rescanTitle` + `api.rescanFolder` / `api.rescanLibrary`, `after: refreshLists`, `tree: true`. | ```245:257:src/App.tsx```, ```12:14:src/lib/appFolderHandlers.ts``` |
+| **Grid empty background / padding** | **No** | Marquee selection listens on `grid-wrap` (`pointerdown` button 0 only); there is **no** `contextmenu` handler on scroll root or empty state. | ```311:357:src/components/FileGrid.tsx```, ```402:410:src/components/FileGrid.tsx``` |
+| **File context menu** | No Rescan | `FileContextMenu` — open, reveal, rename, tag, delete, etc.; rescans are folder/library scoped in Rust (`rescan_folder` / `rescan_library`). | ```src/components/dialogs/FileContextMenu.tsx``` |
+| **Downloads pane** | N/A | Separate grid and `DownloadsContextMenu`; out of scope. | ```450:468:src/App.tsx``` |
+| **Menu bar** | Yes | **File → Rescan library** via `actions.current.rescan()` (`useSessionEffects`). | ```72:72:src/components/MenuBar.tsx``` |
+
+**History:** Grid folders received the existing folder menu (including Rescan) in commit `a1c8bc8` (“Give grid folders the existing folder menu…”).
+
+**Test gap:** `App.test.tsx` mocks `FolderContextMenu` as a stub without menu items; the “Rescan” assertion in `wires sidebar, grid, inspector, and breadcrumb handlers` fires `contextMenu` on sidebar label `"Prints"`, not on the mocked grid target. `FileGrid.test.tsx` only asserts `onFolderContextMenu` is called — not that Rescan reaches `runDiskOp`. `FolderContextMenu.test.tsx` already covers the Rescan menuitem → `onRescan(id)`.
+
+### Assumptions (explicit)
+
+| Topic | Assumption |
+| --- | --- |
+| **Folder rows in the grid** | **No new menu work** unless manual QA finds a regression; implementation PR **verifies** folder right-click still shows **Rescan** and calls `onRescanFolder` with that folder’s id (all view modes). |
+| **File items** | **Do not** add Rescan to `FileContextMenu`. Rescan is defined on disk subtrees (`rescan_folder` / `rescan_library` in ```317:337:src-tauri/src/commands/library.rs```); a file selection has no narrower API. Keeps the diff minimal and avoids ambiguous “rescan which folder?” UX. |
+| **Empty grid background** | **Add** a context menu on “whitespace” in the grid scroll area (and on the filtered-empty `.empty` block): open the **same** `FolderContextMenu` state as folder right-click, with `folderId` derived from **current browse** — `null` when `browse.type === "root"` (library rescan), `browse.id` when `browse.type === "folder"`. Reuse the full folder menu (not a Rescan-only item) for parity with sidebar root / folder rows. |
+| **Browse vs filters** | Rescan scope follows **browse location**, not tag/type/creator/search filters (same as rescinding from sidebar while filters are active). |
+| **Sidebar vs grid menu state** | Keep separate React state (`Sidebar` `contextMenu` vs `App` `gridFolderMenu`); only share handlers and `FolderContextMenu` component. |
+| **Rust** | **No backend changes** expected; frontend-only unless QA exposes a command gap. |
+| **Tauri command harness** | No new invoke integration tests; Vitest only per project rules. |
+
+### Recommended design (minimal)
+
+**1. Extract a single “open grid folder menu” helper in `App.tsx` (or `src/lib/openFolderContextMenu.ts` if tests need purity)**
+
+Today `onFolderContextMenu` duplicates sidebar’s stats-token + `folderDeleteStats` pattern (```520:529:src/App.tsx```). Factor:
+
+```ts
+openGridFolderMenu(event, folderId: number | null) {
+  setFileMenu(null);
+  const statsToken = ++gridFolderMenuToken.current;
+  setGridFolderMenu({ x, y, folderId, statsToken });
+  if (folderId != null) { /* folderDeleteStats → folderMenuWithDeleteStats */ }
+}
+```
+
+Wire folder tile handler: `onFolderContextMenu={(e, id) => openGridFolderMenu(e, id)}`.
+
+**2. `FileGrid.tsx` — background `contextmenu`**
+
+- New optional prop: `onBackgroundContextMenu?: (event: React.MouseEvent) => void` **or** pass `backgroundFolderId: number | null` and handle inside `FileGrid` (prefer callback so `App` owns menu state).
+- On `scrollRootRef` element (the parent already passes `gridScrollRef` from `App`): `onContextMenu` when `event.target` is the root or non-interactive chrome (not `button`, `[data-file-id]`, `[data-folder-id]`, `[data-sort-header]`, details header controls). Call `event.preventDefault()`; invoke callback.
+- On **empty** state (`items.length === 0`), attach the same handler to the `.empty` wrapper so “no results” views still offer Rescan for the browsed folder.
+- Do **not** interfere with marquee (`pointerdown` remains button 0 only).
+
+**3. `App.tsx` — browse → folder id**
+
+```ts
+const browseFolderId = browse.type === "folder" ? browse.id : null;
+// onBackgroundContextMenu → openGridFolderMenu(event, browseFolderId)
+```
+
+Skip when `onDownloads` or library not ready.
+
+**4. Tests (TDD)**
+
+| Step | Failing test first | Then implement |
+| --- | --- | --- |
+| 1 | `FileGrid.test.tsx`: right-click on scroller padding (not on a tile) calls `onBackgroundContextMenu` once; right-click on file/folder still does not. | Background handler on scroll root + empty div. |
+| 2 | `App.test.tsx`: use `vi.mock("./components/dialogs", async (importActual) => ({ ...await importActual(), /* keep lightweight mocks for heavy dialogs only, real FolderContextMenu */}))` **or** test `openGridFolderMenu` via extracted pure helper + integration click on `folder-context-target` → **Rescan** → `runDiskOp` with `api.rescanFolder`. | Helper extraction + real menu in test. |
+| 3 | `FolderContextMenu.test.tsx` | No change unless copy/order adjustments (unchanged expected). |
+| 4 | Optional `FileGrid.test.tsx`: Rescan path not required at FileGrid layer if App tests cover end-to-end. | — |
+
+**Visual-only (TDD exempt):** none expected.
+
+### Files to change (implementation PR)
+
+| Area | Files |
+| --- | --- |
+| Grid background menu | `src/components/FileGrid.tsx`, `src/components/FileGrid.test.tsx` |
+| Wiring / DRY open menu | `src/App.tsx`, optionally `src/lib/openGridFolderMenu.ts` + `src/lib/openGridFolderMenu.test.ts` if logic is extracted |
+| Tests | `src/App.test.tsx` (grid Rescan + background menu): stop stubbing `FolderContextMenu` for items under test |
+| Docs | None required; optional one line in `docs/wiki/Library-Maintenance.md` only if Jason wants UI docs updated |
+
+**No changes:** `FolderContextMenu.tsx` (Rescan already present), `src-tauri/**`, `api.ts` (unless a missing export is found).
+
+### Success criteria
+
+- Right-click a **folder** in the main grid (any view mode: medium/large/extra large/list/details) → **Rescan** appears and runs the same disk op as sidebar (`rescanTitle`, cancellable, `refreshLists` + tree refresh).
+- Right-click **empty grid background** (or empty filtered state) while browsing a folder → **Rescan** rescans **that browsed folder** (`api.rescanFolder(browse.id)`).
+- At **library root** browse, right-click empty grid background → **Rescan** runs **library** rescan (`folderId: null` → `api.rescanLibrary()`), matching sidebar root row.
+- **File** right-click menu still has **no** Rescan.
+- **Downloads** view unchanged.
+- `npm test` and `npm run test:unit` pass (**80%+** Vitest gates); `cargo test` unchanged green.
+- Graph-coverage on implementation diff with gaps in **new/changed** symbols closed; ratios and blast radius in implementation PR description.
+- `/review-bugbot` on implementation PR; findings fixed with tests or manual review noted.
+- CI (`.github/workflows/ci.yml`) passes.
+
+### Open questions (for Jason)
+
+1. **Already on folder tiles:** If your build already shows Rescan on grid folders, is the main ask **empty-background / current-folder** Rescan only? (This plan assumes yes; folder-tile work is verify-only.)
+2. **Full menu on background:** Should whitespace right-click show the **entire** `FolderContextMenu` (New folder, Tag contents, …) or **only Rescan**? Default here: **full menu** (matches sidebar root).
+3. **Wiki:** Update `docs/wiki/Library-Maintenance.md` to mention grid context menus?
+
+### Implementation PR checklist
+
+- [ ] Branch `cursor/grid-rescan-context-menu-2b5f` (or similar) off `main` after this plan merges or same base.
+- [ ] TDD per table above; confirm folder-tile Rescan manually or via test once `FolderContextMenu` is un-stubbed in `App.test.tsx`.
+- [ ] `TEMP=/tmp node .cursor/skills/graph-coverage/scripts/graph-coverage.mjs --summary --out "$TEMP/graph-coverage.json"` — document in PR.
+- [ ] `/review-bugbot` on implementation PR.
+- [ ] `npm run version:bump` only if release policy requires it.
+- [ ] Do not merge until Jason reviews.
+
+---
+
 ## Inspector 3D preview — easier rotation on all axes
 
 **Status:** not started (plan only).
