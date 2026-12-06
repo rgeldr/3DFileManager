@@ -9,6 +9,145 @@ Planning sections for upcoming work. Each section is planning-only until an impl
 - Unit tests for all new and changed functions; `npm run test:unit` must keep Vitest statement/branch/function/line gates at **80%+** (see `vitest.config.ts`).
 - After the implementation diff exists, run `.cursor/skills/graph-coverage` (`node .cursor/skills/graph-coverage/scripts/graph-coverage.mjs --summary --out "$TEMP/graph-coverage.json"`), add tests for gaps in new/changed symbols, and re-run until those gaps are closed. Include ratios and blast radius in the implementation PR description.
 - Version bumps only through `npm run version:bump` / `npm run release` — never hand-edit version fields.
+- After implementation, run `/review-bugbot` on the PR and fix every finding with tests (or note unavailability and do a manual review instead).
+- CI (`.github/workflows/ci.yml`) must pass before merge.
+
+---
+
+## Folder delete — keyboard, stay-on-parent navigation, recursive context menu
+
+**Status:** not started (plan only). Implementation waits on Jason’s approval of this PR.
+
+**Problem (Jason).** Three related gaps in folder deletion:
+
+1. **Delete key** removes selected files in the main grid but does nothing when the user targets a folder (focused folder tile / list row in the center pane, or equivalent).
+2. After deleting a folder, the app jumps to the library **root**; it should remain in the **current parent view** and refresh the listing.
+3. Need a folder context-menu action **“Delete Folder and all sub files/folders”** with a clear permanent-delete confirmation (folder name; descendant counts when cheap).
+
+### Investigation — root causes (with references)
+
+| # | Symptom | Root cause | Key locations |
+| --- | --- | --- | --- |
+| 1 | Delete key ignores folders in the main pane | Delete routing is **sidebar-only** for folders. `deleteKeyCommand` returns `"folder"` only when `focus === "sidebar"`; grid focus with zero file selection returns `null`. `focusedFolderId` reads sidebar `data-tree-key` only, not grid `data-grid-folder` / `data-folder-id`. Folder rows in list/details never enter file selection (`selected={false}` hardcoded; folder tiles have no click-to-select). | ```28:41:src/lib/deleteKey.ts```, ```19:26:src/lib/deleteKey.ts```, ```416:428:src/components/FileGrid.tsx```, ```512:531:src/components/FileGrid.tsx``` |
+| 1b | Sidebar Delete key works when a tree row is focused | Already implemented: sidebar focus + `folderId` → `openDeleteFolderConfirm`. | ```33:51:src/hooks/useKeyboardShortcuts.ts```, ```107:115:src/hooks/useKeyboardShortcuts.test.ts``` |
+| 2 | Navigate to root after folder delete | `performDeleteFolder` **always** calls `setBrowse({ type: "root" })` and `refreshLists({ type: "root" })` in its `after` hook, ignoring current location. A correct helper already exists for external tree updates but is not used here. | ```403:415:src/hooks/useLibrary.ts```, ```6:28:src/lib/folderBrowseFallback.ts``` |
+| 3 | No recursive delete | Backend `delete_folder` rejects non-empty folders (`"Folder is not empty."`); only `remove_dir` on an empty directory + one catalog row. Context menu has a single **Delete** wired to the same empty-only flow. | ```338:367:src-tauri/src/db/folders.rs```, ```58:60:src-tauri/src/commands/library.rs```, ```67:68:src/components/dialogs/FolderContextMenu.tsx```, ```11:14:src/components/dialogs/DeleteFolderDialog.tsx``` |
+
+### Assumptions (explicit)
+
+| Topic | Assumption |
+| --- | --- |
+| **Empty vs non-empty** | Today’s `delete_folder` / UI copy (“The folder must be empty”) applies only to **empty** folders. No change to that contract for the existing **Delete** context-menu item and empty-only keyboard path. |
+| **Recycle Bin vs permanent** | **Files** deleted via `delete_files` go to the **Windows Recycle Bin** (`trash::delete`). **Empty folder** delete removes an empty directory on disk permanently (no recycle). **Recursive folder delete** (new) will **recycle catalogued files** the same way as `delete_files`, then **remove the folder tree** from disk with `remove_dir_all` on the folder’s library-relative path; uncatalogued junk on disk under that tree may be removed with the directory (document in dialog). |
+| **“Selected folder” in the grid** | Means the folder row/tile that has **keyboard focus** (`document.activeElement` within `.grid-wrap` and `[data-grid-folder]`), not marquee file selection. Single-click on a folder tile should **clear file selection** and focus the folder (minimal UX so Delete is predictable). |
+| **Delete key on non-empty folder** | Because `delete_folder` cannot succeed, Delete key on a non-empty folder opens the **recursive** confirmation dialog (same outcome as the new context-menu item), not a dead-end error. Empty folder → existing empty-folder dialog. |
+| **Navigation after delete** | If the user is browsing the deleted folder or a descendant, reuse `browseAfterFolderTreeUpdate` after `reloadTree` (parent folder, or root if parent gone). If they delete a **sibling** or sidebar folder while viewing a parent, **keep `browse` unchanged** and only `refreshLists(browse)` + `reloadTree`. Do **not** force root. |
+| **Tauri command tests** | No new full command-harness integration tests; follow existing pattern: unit-test `*_work` functions and DB methods with `cargo test --lib`. Rust **function** coverage floor stays as in `scripts/rust-coverage.mjs` (do not regress). |
+| **Version** | Bump only via `npm run version:bump` if the implementation PR needs it; not required for behavior-only changes unless release policy says otherwise. |
+
+### Recommended design (minimal surface)
+
+**A. Grid keyboard + focus (`deleteKey.ts`, `useKeyboardShortcuts.ts`, `FileGrid.tsx`)**
+
+1. Add `focusedGridFolderId(target)` (or extend `focusedFolderId`) — walk `closest("[data-grid-folder]")` when inside `.grid-wrap`.
+2. Extend `deleteKeyCommand` priority:
+   - Typing / dialog open → no-op (unchanged).
+   - Sidebar focus + folder id → `"folder"` (unchanged).
+   - Grid focus + `selectedCount > 0` → `"files"` (unchanged).
+   - Grid focus + `selectedCount === 0` + grid folder id → `"folder"`.
+3. In `useKeyboardShortcuts`, resolve `folderId` for `"folder"` from sidebar **or** grid helper.
+4. In `FileGrid`, add `onClick` on folder tiles / `ListRow` / `DetailsFolderRow`: clear selection (`onSelectionChange([])`), focus retained on button; optional `selected` styling when `document.activeElement` matches (or `tabIndex={0}` only — prefer matching file click pattern without adding new selection state if focus alone suffices).
+
+**B. Open correct confirmation (`useLibrary.ts`, dialogs)**
+
+1. Extend `openDeleteFolderConfirm(folderId)` (or split helpers) to fetch **stats** (see Rust below):
+   - If `descendantFiles === 0 && descendantSubfolders === 0` (only the folder itself empty) → `deleteConfirm` state for **empty** dialog (existing).
+   - Else → `deleteTreeConfirm` state for **recursive** dialog.
+2. Keep `DeleteFolderDialog` for empty; add `DeleteFolderTreeDialog` for recursive copy (folder name + counts + permanent warning).
+3. `performDeleteFolder` — empty path, unchanged API `api.deleteFolder`.
+4. `performDeleteFolderTree` — new `api.deleteFolderTree(id)` with cancellable disk progress where feasible (match `delete_files` cancel semantics if we thread cancel through `block_on_disk`).
+
+**C. Stay on parent after delete (`useLibrary.ts`)**
+
+Replace `after` in both perform* functions with:
+
+```ts
+const previousFolders = foldersRef.current; // or snapshot before reloadTree
+await reloadTree();
+const nextFolders = /* from reloadTree / bootstrap */;
+const { browse: nextBrowse } = browseAfterFolderTreeUpdate(browse, previousFolders, nextFolders);
+// If deleted id === browse.id or deleted is ancestor of browse, apply nextBrowse; else keep browse
+setBrowse(adjustedBrowse);
+await refreshLists(adjustedBrowse);
+setSelected([]);
+```
+
+Extract a small pure helper `browseAfterFolderDelete(deletedId, browse, previousFolders, nextFolders)` in `src/lib/folderBrowseFallback.ts` (TDD) so “delete sibling while in parent” does not change `browse`, and “delete current folder” moves to parent without forcing root.
+
+**D. Rust — stats + recursive delete (`src-tauri/src/db/folders.rs`, `commands/library.rs`, `lib.rs`, `src/api.ts`)**
+
+1. **`folder_delete_stats(id) -> { directChildFolders, directFiles, descendantFolders, descendantFiles }`** using existing `WITH RECURSIVE` pattern (see ```340:340:src-tauri/src/db/listing.rs```). Cheap counts only; no file paths loaded.
+2. **`delete_folder_tree(id)`** work function:
+   - Collect descendant folder ids (recursive CTE) + all `files` in those folders.
+   - `trash_items` + `recycle_and_drop_files` (reuse from `commands/files.rs` — factor shared recycle helper if needed without broad refactor).
+   - `remove_dir_all(library_root.join(folder_relpath))` if path exists; tolerate already-missing pieces after recycle.
+   - Delete folder rows bottom-up (children before parent) or single CTE-ordered delete + FK-safe order per schema.
+   - Emit `LibraryChangeKind::All` like today’s `delete_folder` command.
+3. Register command in `lib.rs`; add `api.deleteFolderTree` and `api.folderDeleteStats` (names can match serde).
+
+**E. Context menu (`FolderContextMenu.tsx`)**
+
+- Rename/clarify existing item label to **“Delete”** (empty-only) — optional subtitle in plan: keep label **Delete** but document in tests that non-empty opens recursive from keyboard only; **or** disable empty **Delete** when non-empty with `aria-disabled` and rely on new item. **Recommended:** keep **Delete** → empty confirm only (if non-empty, either hide **Delete** or show empty dialog that explains “not empty” with button to open tree dialog — simplest: **hide** empty **Delete** when stats show non-empty; always show new **“Delete Folder and all sub files/folders”** for `folderId !== null`).
+- New menuitem: **“Delete Folder and all sub files/folders”** → `openDeleteFolderTreeConfirm(id)`.
+
+### Files to change (implementation PR)
+
+| Area | Files |
+| --- | --- |
+| Delete key / focus | `src/lib/deleteKey.ts`, `src/lib/deleteKey.test.ts`, `src/hooks/useKeyboardShortcuts.ts`, `src/hooks/useKeyboardShortcuts.test.ts`, `src/components/FileGrid.tsx`, `src/components/FileGrid.test.tsx` |
+| Browse after delete | `src/lib/folderBrowseFallback.ts`, `src/lib/folderBrowseFallback.test.ts`, `src/hooks/useLibrary.ts`, `src/hooks/useLibrary.test.tsx` |
+| Dialogs / API | `src/components/dialogs/DeleteFolderDialog.tsx`, `src/components/dialogs/DeleteFolderTreeDialog.tsx` (new), tests, `src/components/dialogs/index.ts`, `src/components/dialogs/FolderContextMenu.tsx`, `src/components/dialogs/FolderContextMenu.test.tsx`, `src/api.ts`, `src/api.test.ts` |
+| Rust | `src-tauri/src/db/folders.rs`, `src-tauri/src/db/tests_folders.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/tests_library.rs`, `src-tauri/src/lib.rs`, optionally `src-tauri/src/commands/tests_library_events.rs` if event matrix requires new command name |
+| Wiring | `src/App.tsx` (if new dialog component), `src/hooks/useLibraryEffects.ts` / `dialogOpen` if new confirm state |
+
+No wiki change required unless Jason wants Library-Maintenance updated (out of scope unless asked).
+
+### Tests — write first (TDD)
+
+| Step | Failing test first | Then implement |
+| --- | --- | --- |
+| 1 | `deleteKey.test.ts`: grid-focused folder + no file selection → `"folder"`; `focusedGridFolderId` on `[data-grid-folder]`. | Update `deleteKey.ts`. |
+| 2 | `useKeyboardShortcuts.test.ts`: Delete on grid folder tile calls `openDeleteFolderConfirm` (mock). | Wire grid `folderId` in hook. |
+| 3 | `folderBrowseFallback.test.ts`: `browseAfterFolderDelete` — sibling delete keeps parent browse; deleting browsed folder moves to parent; deleting child while inside parent stays on parent. | Replace `performDeleteFolder` `after` hook. |
+| 4 | `useLibrary.test.tsx`: `performDeleteFolder` does **not** set browse to root when deleting sibling. | `useLibrary.ts`. |
+| 5 | `FolderContextMenu.test.tsx`: new menu item present; calls tree confirm handler. | Menu + props from `App.tsx`. |
+| 6 | `DeleteFolderTreeDialog.test.tsx`: shows name, counts, confirm/cancel. | New dialog component. |
+| 7 | `src-tauri` `tests_folders.rs`: stats counts; `delete_folder_tree` removes nested files/folders on disk and catalog; empty tree edge cases. | DB + `delete_folder_tree_work`. |
+| 8 | `tests_library.rs`: `delete_folder_tree_work` smoke on temp library. | Command wrapper. |
+
+**Visual-only (TDD exempt):** CSS for disabled context-menu row or dialog spacing — behavior covered by tests above.
+
+### Success criteria
+
+- With focus on a folder tile/row in the main pane and no files selected, **Delete** opens the appropriate confirm dialog (empty vs recursive per stats).
+- With files selected in the grid, **Delete** still deletes **files** only (no regression).
+- Sidebar-focused folder **Delete** behavior unchanged for empty folders.
+- After deleting a folder from a parent view, the UI stays on that **parent** (breadcrumb unchanged except removed child); list refreshes without jumping to root.
+- Deleting the folder currently being browsed moves to **parent** (or root if no parent), not unconditionally root when parent exists.
+- Context menu offers **“Delete Folder and all sub files/folders”**; confirm names the folder and shows descendant counts; delete only after confirm.
+- Recursive delete recycles files and removes folder structure; empty-only delete still requires empty folder.
+- `npm test` and `npm run test:unit` pass with Vitest **80%+** gates; `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --test-threads=1` passes; Rust coverage does not regress.
+- Graph-coverage run on implementation diff with gaps closed; ratios and blast radius in implementation PR description.
+- `/review-bugbot` run on implementation PR; findings fixed with tests or manual review documented.
+
+### Implementation PR checklist
+
+- [ ] Branch `cursor/folder-delete-fixes-3745` (or similar) off `main` after this plan merges or off same base.
+- [ ] TDD order per table above.
+- [ ] `TEMP=/tmp node .cursor/skills/graph-coverage/scripts/graph-coverage.mjs --summary --out "$TEMP/graph-coverage.json"` — document in PR.
+- [ ] `/review-bugbot` on implementation PR.
+- [ ] `npm run version:bump` only if required by release policy after green CI.
+- [ ] Do not merge until Jason reviews.
 
 ---
 
