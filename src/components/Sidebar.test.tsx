@@ -82,7 +82,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -127,7 +126,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -161,7 +159,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -191,7 +188,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -232,7 +228,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -294,7 +289,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
@@ -340,7 +334,6 @@ describe("folder tree menu", () => {
           onRenameFolder={() => undefined}
           onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
           onTagFolder={() => undefined}
           onSetCreator={() => undefined}
           onReveal={() => undefined}
@@ -379,7 +372,6 @@ describe("folder tree menu", () => {
         onRenameFolder={() => undefined}
         onDeleteFolder={() => undefined}
         onDeleteFolderTree={() => undefined}
-      onDeleteFolderTree={() => undefined}
         onTagFolder={() => undefined}
         onSetCreator={() => undefined}
         onReveal={() => undefined}
