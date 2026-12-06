@@ -14,7 +14,9 @@ These commands are on the **File** menu.
 
 ## Rescan
 
-**Rescan library** walks the library folder.
+**Rescan library** (File menu) walks the entire library folder.
+
+Right-click the **library root** or a **folder** in the left tree, or a **folder tile/row** in the main grid, and choose **Rescan** to walk that folder (or the whole library from the root row). Right-click **empty space** in the main grid and choose **Rescan** to rescan the folder you are currently browsing (or the whole library when you are at the library root).
 
 - Folders and supported files that are on disk but not in the catalog are added.
 - A catalog file whose contents are found at a new path is updated to that path.

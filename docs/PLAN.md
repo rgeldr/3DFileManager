@@ -151,6 +151,82 @@ No wiki change required unless Jason wants Library-Maintenance updated (out of s
 
 ---
 
+## Main grid — Rescan in context menu (parity with sidebar)
+
+**Status:** implemented (PR after plan merge `d908ebe`). Jason approved **2025-12**: replace the native WebView2 menu on empty grid space with a minimal app menu — **Refresh (Ctrl+R)** then **Rescan** — not the full `FolderContextMenu`.
+
+**Problem (Jason).** Right-clicking empty grid space showed the default WebView2 menu (Back, Refresh, Save as, Print, …). Users want **Rescan** for the currently browsed folder without using the sidebar, plus **Refresh** in the same custom menu (Ctrl+R unchanged).
+
+### Investigation — what exists today
+
+| Surface | Rescan today? | How it works | Key locations |
+| --- | --- | --- | --- |
+| **Sidebar folder row** | Yes | Right-click → shared `FolderContextMenu` → `onRescan(folderId)` from `App.tsx`. | ```184:201:src/components/Sidebar.tsx```, ```413:424:src/components/Sidebar.tsx``` |
+| **Sidebar library root row** | Yes | Same menu with `folderId: null` → `api.rescanLibrary()`. | ```399:399:src/components/Sidebar.tsx``` |
+| **Grid folder tile / list row / details folder row** | **Yes (already wired)** | Right-click on `[data-folder-id]` → `onFolderContextMenu` in `App.tsx` → `gridFolderMenu` → **same** `FolderContextMenu` with `onRescan={onRescanFolder}`. All grid sizes (`medium` / `large` / `extraLarge`) plus `list` and `details` use `folderContext(id)` in `FileGrid.tsx`. | ```397:400:src/components/FileGrid.tsx```, ```520:530:src/App.tsx```, ```667:678:src/App.tsx```, ```118:119:src/components/dialogs/FolderContextMenu.tsx``` |
+| **Shared rescan handler** | Yes | `onRescanFolder` → `runDiskOp` + `rescanTitle` + `api.rescanFolder` / `api.rescanLibrary`, `after: refreshLists`, `tree: true`. | ```245:257:src/App.tsx```, ```12:14:src/lib/appFolderHandlers.ts``` |
+| **Grid empty background / padding** | **Custom menu** | `preventDefault` on whitespace → `GridBackgroundContextMenu`: **Refresh (Ctrl+R)** (`reloadAppView` / `window.location.reload`) then **Rescan** (`onRescanFolder(browseRescanFolderId(browse))`). | ```src/components/dialogs/GridBackgroundContextMenu.tsx```, ```src/lib/gridBackgroundContext.ts```, ```FileGrid` `onBackgroundContextMenu``` |
+| **File context menu** | No Rescan | `FileContextMenu` — open, reveal, rename, tag, delete, etc.; rescans are folder/library scoped in Rust (`rescan_folder` / `rescan_library`). | ```src/components/dialogs/FileContextMenu.tsx``` |
+| **Downloads pane** | N/A | Separate grid and `DownloadsContextMenu`; out of scope. | ```450:468:src/App.tsx``` |
+| **Menu bar** | Yes | **File → Rescan library** via `actions.current.rescan()` (`useSessionEffects`). | ```72:72:src/components/MenuBar.tsx``` |
+
+**History:** Grid folders received the existing folder menu (including Rescan) in commit `a1c8bc8` (“Give grid folders the existing folder menu…”).
+
+**Test gap:** `App.test.tsx` mocks `FolderContextMenu` as a stub without menu items; the “Rescan” assertion in `wires sidebar, grid, inspector, and breadcrumb handlers` fires `contextMenu` on sidebar label `"Prints"`, not on the mocked grid target. `FileGrid.test.tsx` only asserts `onFolderContextMenu` is called — not that Rescan reaches `runDiskOp`. `FolderContextMenu.test.tsx` already covers the Rescan menuitem → `onRescan(id)`.
+
+### Assumptions (explicit)
+
+| Topic | Assumption |
+| --- | --- |
+| **Folder rows in the grid** | **No new menu work** unless manual QA finds a regression; implementation PR **verifies** folder right-click still shows **Rescan** and calls `onRescanFolder` with that folder’s id (all view modes). |
+| **File items** | **Do not** add Rescan to `FileContextMenu`. Rescan is defined on disk subtrees (`rescan_folder` / `rescan_library` in ```317:337:src-tauri/src/commands/library.rs```); a file selection has no narrower API. Keeps the diff minimal and avoids ambiguous “rescan which folder?” UX. |
+| **Empty grid background** | **Dedicated** two-item menu (not `FolderContextMenu`): **Refresh** first, **Rescan** second. Rescan uses `browseRescanFolderId(browse)` → `onRescanFolder` (library at root). No Back / Save as / Print. |
+| **Browse vs filters** | Rescan scope follows **browse location**, not tag/type/creator/search filters (same as rescinding from sidebar while filters are active). |
+| **Sidebar vs grid menu state** | Keep separate React state (`Sidebar` `contextMenu` vs `App` `gridFolderMenu`); only share handlers and `FolderContextMenu` component. |
+| **Rust** | **No backend changes** expected; frontend-only unless QA exposes a command gap. |
+| **Tauri command harness** | No new invoke integration tests; Vitest only per project rules. |
+
+### Implemented design
+
+1. **`GridBackgroundContextMenu`** — styled like `file-context-menu`; items **Refresh (Ctrl+R)** (`reloadAppView`) then **Rescan** (`onRescan` prop).
+2. **`FileGrid`** — `onBackgroundContextMenu`; `contextmenu` on `scrollRootRef` when `isGridBackgroundContextTarget`; same on `.empty`.
+3. **`App.tsx`** — `gridBackgroundMenu` state; closes other menus; `onRescan={() => onRescanFolder(browseRescanFolderId(browse))}`.
+4. **`browseRescanFolderId`** in `src/lib/appFolderHandlers.ts`.
+
+**Visual-only (TDD exempt):** menu label spacing for “(Ctrl+R)”.
+
+### Files changed (implementation PR)
+
+| Area | Files |
+| --- | --- |
+| Background menu | `src/components/dialogs/GridBackgroundContextMenu.tsx`, `GridBackgroundContextMenu.test.tsx`, `src/components/dialogs/index.ts` |
+| Grid handler | `src/components/FileGrid.tsx`, `src/components/FileGrid.test.tsx`, `src/lib/gridBackgroundContext.ts`, `src/lib/gridBackgroundContext.test.ts` |
+| Refresh helper | `src/lib/reloadAppView.ts`, `src/lib/reloadAppView.test.ts` |
+| Wiring | `src/App.tsx`, `src/App.test.tsx`, `src/lib/appFolderHandlers.ts`, `src/lib/appFolderHandlers.test.ts` |
+| Docs | `docs/PLAN.md` (this section), `docs/wiki/Library-Maintenance.md` |
+
+**Unchanged:** `FolderContextMenu` on grid folders, `FileContextMenu`, `src-tauri/**`.
+
+### Success criteria
+
+- Right-click a **folder** in the main grid (any view mode: medium/large/extra large/list/details) → **Rescan** appears and runs the same disk op as sidebar (`rescanTitle`, cancellable, `refreshLists` + tree refresh).
+- Right-click **empty grid background** (or empty filtered state) → custom menu shows **Refresh** then **Rescan**; native WebView2 menu suppressed.
+- While browsing a folder, **Rescan** rescans that folder; at **library root**, **Rescan** runs library rescan (`folderId: null`).
+- **Refresh** reloads the webview (`window.location.reload`); **Ctrl+R** still works via the host.
+- **File** right-click menu still has **no** Rescan.
+- **Downloads** view unchanged.
+- `npm test` and `npm run test:unit` pass (**80%+** Vitest gates); `cargo test` unchanged green.
+- Graph-coverage on implementation diff with gaps in **new/changed** symbols closed; ratios and blast radius in implementation PR description.
+- `/review-bugbot` on implementation PR; findings fixed with tests or manual review noted.
+- CI (`.github/workflows/ci.yml`) passes.
+
+### Resolved (Jason, post-plan)
+
+- Background menu is **Refresh + Rescan only**, not full `FolderContextMenu`.
+- Wiki updated in implementation PR.
+
+---
+
 ## Inspector 3D preview — easier rotation on all axes
 
 **Status:** not started (plan only).

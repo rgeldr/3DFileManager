@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { folderKey } from "../components/Sidebar";
 import type { FolderRow } from "../types";
-import { browseFromSidebarKey, creatorSelectOptions, folderDisplayName, rescanTitle } from "./appFolderHandlers";
+import {
+  browseFromSidebarKey,
+  browseRescanFolderId,
+  creatorSelectOptions,
+  folderDisplayName,
+  rescanTitle,
+} from "./appFolderHandlers";
 
 describe("appFolderHandlers", () => {
   const folders: FolderRow[] = [
@@ -13,6 +19,12 @@ describe("appFolderHandlers", () => {
     expect(folderDisplayName(null, folders, "Library")).toBe("Library");
     expect(folderDisplayName(2, folders, "Library")).toBe("Prints");
     expect(folderDisplayName(99, folders, "Library")).toBe("Folder");
+  });
+
+  it("browseRescanFolderId is null at root and the folder id when browsing a folder", () => {
+    expect(browseRescanFolderId({ type: "root" })).toBeNull();
+    expect(browseRescanFolderId({ type: "folder", id: 2 })).toBe(2);
+    expect(browseRescanFolderId({ type: "downloads" })).toBeNull();
   });
 
   it("rescanTitle matches rescan disk dialog copy", () => {
