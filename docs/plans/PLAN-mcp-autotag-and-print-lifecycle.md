@@ -120,7 +120,7 @@ Port Printventory’s **desktop contract**: opt-in Streamable HTTP on loopback, 
 
 **UI.** **Help → MCP Server…** opens a dialog: enable, port, running/error, copy Cursor JSON (`3d-file-library` as the server key), experimental + local-only warning. Persist `enableMcpServer` (default **false**) and `mcpPort` (default **17340**) on `Settings` with `#[serde(default)]` so old `settings.json` still loads.
 
-**Wiki.** Add `docs/wiki/MCP-Server.md` and a Home.md link in the implementation PR (repo wiki pages already live under `docs/wiki/`).
+**User docs (post-merge).** Do **not** edit `README.md` or `docs/wiki/*` in implementation PRs (parallel stacks). End-user copy lives in [`docs/plans/USER-SETUP-mcp-and-print-lifecycle.md`](USER-SETUP-mcp-and-print-lifecycle.md); each implementation PR summary links there. Roll into README and GitHub Wiki only after stacks merge.
 
 **Cursor loop.**
 
@@ -216,7 +216,7 @@ Help menu, settings, loopback server, v1 tools, wiki.
 | 6 | Dialog: off state, copy payload matches `build_mcp_client_config` | Vitest |
 | 7 | `api.test.ts` samples for new UI commands; `mutating_commands_emit_one_library_changed_with_the_right_kind` includes `set_mcp_enabled` / `set_mcp_port` as `settings` | Vitest / cargo |
 
-Expected files: `src-tauri/src/mcp/` (jsonrpc + tools), `commands/mcp.rs`, `settings.rs`, `lib.rs`, `src/components/McpServerDialog.tsx`, `MenuBar.tsx`, `docs/wiki/MCP-Server.md`.
+Expected files: `src-tauri/src/mcp/` (jsonrpc + tools), `commands/mcp.rs`, `settings.rs`, `lib.rs`, `src/components/McpServerDialog.tsx`, `MenuBar.tsx`. **No** `README.md` or `docs/wiki/*` in this stack.
 
 ### PR 2 — Print schema and listing
 
@@ -345,3 +345,4 @@ Plan only. Implementation waits on Jason’s review of [PR 77](https://github.co
 - [ ] Graph-coverage on new/changed code
 - [ ] `/review-bugbot` or documented manual review
 - [ ] CI green before merge
+- [ ] PR description links `docs/plans/USER-SETUP-mcp-and-print-lifecycle.md` (no `README.md` edits in stack)
