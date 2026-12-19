@@ -43,6 +43,7 @@ include!("commands/thumbs.rs");
 include!("commands/open.rs");
 include!("commands/downloads.rs");
 include!("commands/mcp.rs");
+include!("commands/print.rs");
 include!("commands/windows.rs");
 
 pub fn run() {
@@ -172,7 +173,11 @@ pub fn run() {
             open_new_window,
             get_mcp_status,
             set_mcp_enabled,
-            set_mcp_port
+            set_mcp_port,
+            set_print_status,
+            log_print_event,
+            list_print_events,
+            delete_print_event
         ])
         .build(tauri::generate_context!())
         .expect("error while running 3D File Library")
@@ -197,4 +202,5 @@ mod tests {
     include!("commands/tests_settings.rs");
     include!("commands/tests_import_cmd.rs");
     include!("commands/tests_mcp.rs");
+    include!("commands/tests_print.rs");
 }

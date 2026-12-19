@@ -126,6 +126,46 @@ fn migrate(conn: &Connection) -> Result<(), String> {
         backfill_tag_colors(conn)?;
         conn.pragma_update(None, "user_version", 4)
             .map_err(|e| e.to_string())?;
+        version = 4;
+    }
+    if version < 5 {
+        if !schema_column_exists(conn, "files", "print_status")? {
+            conn.execute(
+                "ALTER TABLE files ADD COLUMN print_status TEXT NOT NULL DEFAULT 'unprinted'",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if !schema_column_exists(conn, "files", "print_count")? {
+            conn.execute(
+                "ALTER TABLE files ADD COLUMN print_count INTEGER NOT NULL DEFAULT 0",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if !schema_column_exists(conn, "files", "last_printed_at")? {
+            conn.execute("ALTER TABLE files ADD COLUMN last_printed_at INTEGER", [])
+                .map_err(|e| e.to_string())?;
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS print_events (
+                id INTEGER PRIMARY KEY,
+                file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                printed_at INTEGER NOT NULL,
+                outcome TEXT NOT NULL,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                notes TEXT NOT NULL DEFAULT '',
+                material TEXT NOT NULL DEFAULT '',
+                printer TEXT NOT NULL DEFAULT '',
+                duration_secs INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_print_events_file_id ON print_events(file_id);
+            CREATE INDEX IF NOT EXISTS idx_files_print_status ON files(print_status);",
+        )
+        .map_err(|e| e.to_string())?;
+        conn.pragma_update(None, "user_version", 5)
+            .map_err(|e| e.to_string())?;
     }
     refresh_thumb_availability(conn)
 }

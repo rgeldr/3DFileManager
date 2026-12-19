@@ -39,6 +39,9 @@ function file(overrides: Partial<FileRow>): FileRow {
     tags: [],
     absolutePath: "/library/pic.png",
     thumbPath: "/thumbs/abc.png",
+    printStatus: "unprinted",
+    printCount: 0,
+    lastPrintedAt: null,
     ...overrides,
   };
 }
@@ -230,6 +233,9 @@ describe("FileGrid", () => {
         originalName: `file-${index + 1}.stl`,
         ext: "stl",
         thumbPath: null,
+        printStatus: "unprinted",
+        printCount: 0,
+        lastPrintedAt: null,
       }),
     );
     const scroller = document.createElement("div");

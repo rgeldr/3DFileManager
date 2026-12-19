@@ -22,7 +22,7 @@
         db.set_tags(photo, &["Humans".into()]).unwrap();
         db.set_tags(remote, &["Humans".into()]).unwrap();
 
-        let counts = db.type_counts(FolderFilter::Id(models.id), "", "", &[], TagMatch::Any).unwrap();
+        let counts = db.type_counts(FolderFilter::Id(models.id), "", "", &[], TagMatch::Any, PrintFilter::All).unwrap();
         let count = |id: &str| counts.iter().find(|row| row.id == id).unwrap().file_count;
         assert_eq!(count("stl"), 1);
         assert_eq!(count("jpg"), 2);
@@ -31,17 +31,17 @@
         assert!(counts.iter().any(|row| row.id == "jpg" && row.exts == ["jpg", "jpeg"]));
 
         let humans = db
-            .tag_counts(FolderFilter::Id(models.id), "", "", &[])
+            .tag_counts(FolderFilter::Id(models.id), "", "", &[], PrintFilter::All)
             .unwrap()
             .into_iter()
             .find(|tag| tag.name == "Humans")
             .unwrap();
         let tagged_types = db
-            .type_counts(FolderFilter::Id(models.id), "", "", &[humans.id], TagMatch::Any)
+            .type_counts(FolderFilter::Id(models.id), "", "", &[humans.id], TagMatch::Any, PrintFilter::All)
             .unwrap();
         assert_eq!(tagged_types.iter().find(|row| row.id == "stl").unwrap().file_count, 1);
         assert_eq!(tagged_types.iter().find(|row| row.id == "jpg").unwrap().file_count, 1);
-        let jpg_tags = db.tag_counts(FolderFilter::Id(models.id), "", "", &["jpg"]).unwrap();
+        let jpg_tags = db.tag_counts(FolderFilter::Id(models.id), "", "", &["jpg"], PrintFilter::All).unwrap();
         assert_eq!(jpg_tags.iter().find(|tag| tag.name == "Humans").unwrap().file_count, 1);
 
         let ids = |rows: Vec<FileRow>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
@@ -59,6 +59,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(images), vec![photo, other_photo]);
@@ -77,6 +78,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(stl_humans), vec![part]);
@@ -95,6 +97,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(library), vec![part, remote]);
@@ -113,6 +116,7 @@
                 limit: Some(1),
                 offset: 1,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(page), vec![other_photo]);
@@ -131,6 +135,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(ignored), vec![part, photo, other_photo, note]);

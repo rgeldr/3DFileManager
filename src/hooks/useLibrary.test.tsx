@@ -239,6 +239,9 @@ describe("useLibrary", () => {
         tags: [],
         absolutePath: "/library/Bases/base.stl",
         thumbPath: null,
+        printStatus: "unprinted",
+        printCount: 0,
+        lastPrintedAt: null,
       },
     ]);
     const { result } = renderHook(() => useLibrary(), { wrapper });
@@ -311,6 +314,9 @@ describe("useLibrary", () => {
       tags: [],
       absolutePath: `/library/${name}.stl`,
       thumbPath: null,
+      printStatus: "unprinted",
+      printCount: 0,
+      lastPrintedAt: null,
     });
     const { result } = renderHook(() => useLibrary(), { wrapper });
     await waitFor(() => expect(result.current.ready).toBe(true));
@@ -386,6 +392,9 @@ describe("useLibrary", () => {
       tags: [],
       absolutePath: `/library/f${id}.stl`,
       thumbPath: null,
+      printStatus: "unprinted",
+      printCount: 0,
+      lastPrintedAt: null,
     });
     api.listFiles.mockResolvedValue(Array.from({ length: LIBRARY_SEARCH_LIMIT + 1 }, (_, i) => row(i + 1)));
     api.listCreators.mockResolvedValue([]);
@@ -907,6 +916,9 @@ describe("useLibrary", () => {
       tags: [],
       absolutePath: "/library/part.stl",
       thumbPath: null,
+      printStatus: "unprinted",
+      printCount: 0,
+      lastPrintedAt: null,
     };
     api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
     mockCatalog();

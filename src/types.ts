@@ -131,6 +131,22 @@ export interface FileRow {
   tags: string[];
   absolutePath: string;
   thumbPath: string | null;
+  printStatus: string;
+  printCount: number;
+  lastPrintedAt: number | null;
+}
+
+export interface PrintEventRow {
+  id: number;
+  fileId: number;
+  printedAt: number;
+  outcome: string;
+  quantity: number;
+  notes: string;
+  material: string;
+  printer: string;
+  durationSecs: number | null;
+  createdAt: number;
 }
 
 export interface Bootstrap {

@@ -266,10 +266,10 @@ impl AppDb {
     }
 
     pub fn list_tags(&self) -> Result<Vec<String>, String> {
-        Ok(self.tag_counts(FolderFilter::All, "", "", &[])?.into_iter().map(|tag| tag.name).collect())
+        Ok(self.tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All)?.into_iter().map(|tag| tag.name).collect())
     }
 
-    pub fn tag_counts(&self, folder: FolderFilter, query: &str, creator: &str, exts: &[&str]) -> Result<Vec<TagCount>, String> {
+    pub fn tag_counts(&self, folder: FolderFilter, query: &str, creator: &str, exts: &[&str], print_filter: PrintFilter) -> Result<Vec<TagCount>, String> {
         let fts = fts_match(query);
         let mut sql = String::from(
             "SELECT t.id, t.name, COUNT(DISTINCT f.id),
@@ -289,6 +289,7 @@ impl AppDb {
             param_values.push(creator.to_string());
         }
         push_ext_in(&mut sql, &mut param_values, exts);
+        push_print_filter(&mut sql, &mut param_values, &print_filter);
         sql.push_str(" GROUP BY t.id, t.name, t.auto_color, t.custom_color ORDER BY t.name COLLATE NOCASE");
         let mut stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
         let params_ref: Vec<&dyn rusqlite::ToSql> = param_values

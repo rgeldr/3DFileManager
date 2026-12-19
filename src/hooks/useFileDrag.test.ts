@@ -52,6 +52,9 @@ function file(overrides: Partial<FileRow> = {}): FileRow {
     tags: [],
     absolutePath: "/library/a.stl",
     thumbPath: null,
+    printStatus: "unprinted",
+    printCount: 0,
+    lastPrintedAt: null,
     ...overrides,
   };
 }
