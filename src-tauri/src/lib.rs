@@ -80,7 +80,7 @@ pub fn run() {
             }
             allow_asset_scope(app.handle(), &dir.join("thumbs"));
             let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
-                crate::printers::secret::OsSecretStore::new(),
+                crate::printers::OsSecretStore::new(),
             ));
             let state = AppState {
                 db: Arc::new(Mutex::new(db)),
@@ -189,4 +189,5 @@ mod tests {
     include!("commands/tests_library.rs");
     include!("commands/tests_settings.rs");
     include!("commands/tests_import_cmd.rs");
+    include!("commands/tests_printers.rs");
 }

@@ -8,7 +8,7 @@ pub const PRINTERS_FILE_VERSION: u32 = 1;
 pub const PRINTERS_FILE_NAME: &str = "printers.json";
 
 fn default_mqtt_port() -> u16 {
-    8883
+    crate::printers::DEFAULT_MQTT_PORT
 }
 
 fn default_ftps_port() -> u16 {
@@ -16,7 +16,7 @@ fn default_ftps_port() -> u16 {
 }
 
 fn default_moonraker_port() -> u16 {
-    7125
+    crate::printers::DEFAULT_MOONRAKER_PORT
 }
 
 fn default_enabled() -> bool {
@@ -250,6 +250,16 @@ mod tests {
         })
         .unwrap_err();
         assert!(err.contains("serial"));
+    }
+
+    #[test]
+    fn probe_tcp_reaches_a_local_listener() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let _ = listener.accept();
+        });
+        probe_tcp("127.0.0.1", port).unwrap();
     }
 
     #[test]

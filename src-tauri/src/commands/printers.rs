@@ -1,11 +1,9 @@
-use std::sync::Arc;
-
 use serde::{Deserialize, Serialize};
 
 use crate::printers::{
-    PrinterConfig, PrinterSecretStore, PrintersDocument, PrintersStore, SecretStore,
+    monitor_port, probe_tcp, validate_document, PrinterConfig, PrinterKind, PrinterSecretStore,
+    PrintersDocument, PrintersStore, SecretStore, PRINTERS_FILE_VERSION,
 };
-use crate::printers::store::{monitor_port, probe_tcp, validate_document};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,14 +13,13 @@ pub struct PrinterListItem {
     pub has_secret: bool,
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrinterConnectionResult {
     pub message: String,
 }
 
-pub(crate) fn list_printers_work<S: SecretStore>(
+pub(crate) fn list_printers_work<S: SecretStore + Clone>(
     store: &PrintersStore,
     secrets: &PrinterSecretStore<S>,
 ) -> Result<Vec<PrinterListItem>, String> {
@@ -46,7 +43,7 @@ pub(crate) fn set_printers_work(
     printers: Vec<PrinterConfig>,
 ) -> Result<Vec<PrinterConfig>, String> {
     let doc = PrintersDocument {
-        version: crate::printers::store::PRINTERS_FILE_VERSION,
+        version: PRINTERS_FILE_VERSION,
         printers,
     };
     validate_document(&doc)?;
@@ -54,7 +51,7 @@ pub(crate) fn set_printers_work(
     Ok(doc.printers)
 }
 
-pub(crate) fn set_printer_secret_work<S: SecretStore>(
+pub(crate) fn set_printer_secret_work<S: SecretStore + Clone>(
     secrets: &PrinterSecretStore<S>,
     printer_id: &str,
     secret: &str,
@@ -65,7 +62,7 @@ pub(crate) fn set_printer_secret_work<S: SecretStore>(
     secrets.set_access(printer_id, secret)
 }
 
-pub(crate) fn clear_printer_secret_work<S: SecretStore>(
+pub(crate) fn clear_printer_secret_work<S: SecretStore + Clone>(
     secrets: &PrinterSecretStore<S>,
     printer_id: &str,
 ) -> Result<(), String> {
@@ -75,7 +72,7 @@ pub(crate) fn clear_printer_secret_work<S: SecretStore>(
     secrets.clear_access(printer_id)
 }
 
-pub(crate) fn test_printer_connection_work<S: SecretStore>(
+pub(crate) fn test_printer_connection_work<S: SecretStore + Clone>(
     store: &PrintersStore,
     secrets: &PrinterSecretStore<S>,
     printer_id: &str,
@@ -87,8 +84,8 @@ pub(crate) fn test_printer_connection_work<S: SecretStore>(
         .find(|p| p.id == printer_id)
         .ok_or_else(|| "That printer is not in the list.".to_string())?;
     let secret = secrets.get_access(printer_id)?;
-    if secret.as_deref().unwrap_or("").is_empty() {
-        return Err("Enter the access code or API key first.".into());
+    if printer.kind == PrinterKind::BambuLan && secret.as_deref().unwrap_or("").is_empty() {
+        return Err("Enter the access code first.".into());
     }
     let port = monitor_port(printer);
     probe_tcp(&printer.host, port)?;
@@ -130,8 +127,8 @@ async fn set_printers(
     let result = tauri::async_runtime::spawn_blocking(move || {
         set_printers_work(&store, printers_for_work)
     })
-        .await
-        .map_err(|e| e.to_string())??;
+    .await
+    .map_err(|e| e.to_string())??;
     for id in removed_ids {
         let _ = secrets.clear_access(&id);
     }
@@ -153,7 +150,10 @@ async fn set_printer_secret(
 }
 
 #[tauri::command]
-async fn clear_printer_secret(state: tauri::State<'_, AppState>, printer_id: String) -> Result<(), String> {
+async fn clear_printer_secret(
+    state: tauri::State<'_, AppState>,
+    printer_id: String,
+) -> Result<(), String> {
     let secrets = state.printer_secrets.clone();
     tauri::async_runtime::spawn_blocking(move || clear_printer_secret_work(&secrets, &printer_id))
         .await
@@ -172,75 +172,4 @@ async fn test_printer_connection(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::printers::store::{PrinterKind, PRINTERS_FILE_VERSION};
-    use crate::printers::MemSecretStore;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("filelib-printer-cmd-{name}-{stamp}"))
-    }
-
-    #[test]
-    fn list_marks_has_secret_from_store() {
-        let dir = scratch("list");
-        let store = PrintersStore::new(&dir);
-        store
-            .save(&PrintersDocument {
-                version: PRINTERS_FILE_VERSION,
-                printers: vec![PrinterConfig {
-                    id: "p1".into(),
-                    name: "Test".into(),
-                    kind: PrinterKind::Moonraker,
-                    host: "127.0.0.1".into(),
-                    mqtt_port: 8883,
-                    ftps_port: 990,
-                    moonraker_port: 7125,
-                    serial: String::new(),
-                    cert_fingerprint: String::new(),
-                    enabled: true,
-                    profile_notes: String::new(),
-                }],
-            })
-            .unwrap();
-        let secrets = PrinterSecretStore::new(MemSecretStore::new());
-        secrets.set_access("p1", "key").unwrap();
-        let list = list_printers_work(&store, &secrets).unwrap();
-        assert!(list[0].has_secret);
-    }
-
-    #[test]
-    fn test_connection_requires_secret() {
-        let dir = scratch("nosecret");
-        let store = PrintersStore::new(&dir);
-        store
-            .save(&PrintersDocument {
-                version: PRINTERS_FILE_VERSION,
-                printers: vec![PrinterConfig {
-                    id: "p1".into(),
-                    name: "Test".into(),
-                    kind: PrinterKind::Moonraker,
-                    host: "127.0.0.1".into(),
-                    mqtt_port: 8883,
-                    ftps_port: 990,
-                    moonraker_port: 7125,
-                    serial: String::new(),
-                    cert_fingerprint: String::new(),
-                    enabled: true,
-                    profile_notes: String::new(),
-                }],
-            })
-            .unwrap();
-        let secrets = PrinterSecretStore::new(MemSecretStore::new());
-        let err = test_printer_connection_work(&store, &secrets, "p1").unwrap_err();
-        assert!(err.contains("access code"));
-    }
 }

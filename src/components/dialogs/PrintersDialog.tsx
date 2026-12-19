@@ -225,7 +225,9 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
                       placeholder={
                         hasSecretById[selected.id]
                           ? "Saved in Windows Credential Manager"
-                          : "Required for connection test"
+                          : selected.kind === "bambuLan"
+                            ? "Required for connection test"
+                            : "Optional if this PC is in trusted_clients"
                       }
                       value={secretDraft}
                       onChange={(e) => setSecretDraft(e.target.value)}

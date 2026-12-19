@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub const PRINTER_SECRET_SERVICE: &str = "3D File Library";
 
@@ -44,7 +44,7 @@ impl<S: SecretStore + Clone> PrinterSecretStore<S> {
 
 #[derive(Clone, Default)]
 pub struct MemSecretStore {
-    values: Mutex<HashMap<(String, String), String>>,
+    values: Arc<Mutex<HashMap<(String, String), String>>>,
 }
 
 impl MemSecretStore {
