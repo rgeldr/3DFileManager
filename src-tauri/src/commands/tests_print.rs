@@ -25,6 +25,11 @@
         assert_eq!(events[0].duration_secs, Some(12));
         delete_print_event_work(&db, event_id).unwrap();
         assert!(list_print_events_work(&db, id).unwrap().is_empty());
+        set_print_status_work(&db, id, "queued".into()).unwrap();
+        let board: db::PrintQueueBoard = get_print_queue_board_work(&db).unwrap();
+        let queued_card: &db::PrintQueueCard = &board.queued[0];
+        assert_eq!(queued_card.id, id);
+        assert_eq!(board.queued.iter().map(|card| card.id).collect::<Vec<_>>(), vec![id]);
         drop(db);
         let _ = fs::remove_dir_all(&dir);
     }

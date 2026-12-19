@@ -16,6 +16,7 @@ import {
   McpServerDialog,
   PrintLogDialog,
   PrintStatusDialog,
+  PrintQueueDialog,
   TagColorDialog,
   CreatorDialog,
   DeleteFolderDialog,
@@ -692,6 +693,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <McpServerDialog app={app} />
       <PrintLogDialog app={app} />
       <PrintStatusDialog app={app} />
+      <PrintQueueDialog app={app} />
       <DragFailureDialog app={app} />
       <NamePromptDialog app={app} />
       <DeleteFolderDialog app={app} />

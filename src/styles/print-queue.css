@@ -1,0 +1,46 @@
+.print-queue-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(960px, 92vw);
+  background: var(--color-bg-sidebar);
+  color: var(--color-text);
+}
+
+.print-queue-board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.print-queue-column {
+  min-height: 240px;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--print-queue-column-bg);
+}
+
+.print-queue-column h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.print-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--print-badge-border, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: var(--print-queue-card-bg);
+  color: var(--color-text);
+}
+
+.print-queue-want { --print-badge-border: var(--print-want-border); }
+.print-queue-queued { --print-badge-border: var(--print-queued-border); }
+.print-queue-printing { --print-badge-border: var(--print-printing-border); }
+.print-queue-printed { --print-badge-border: var(--print-printed-border); }
+.print-queue-failed { --print-badge-border: var(--print-failed-border); }

@@ -9,6 +9,7 @@ import type {
   TagCount,
   TypeCount,
   PrintEventRow,
+  PrintQueueBoard,
   ImportSummary,
   PreparedDrag,
   ProgramSuggestion,
@@ -177,4 +178,5 @@ export const api = {
   }) => invoke<number>("log_print_event", args),
   listPrintEvents: (fileId: number) => invoke<PrintEventRow[]>("list_print_events", { fileId }),
   deletePrintEvent: (eventId: number) => invoke<void>("delete_print_event", { eventId }),
+  getPrintQueueBoard: () => invoke<PrintQueueBoard>("get_print_queue_board"),
 };

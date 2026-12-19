@@ -101,6 +101,7 @@ const actions: Actions = {
   setDownloadsFolder: () => undefined,
   openNewWindow: () => undefined,
   openMcpServer: () => undefined,
+  openPrintQueue: () => undefined,
 };
 
 describe("useLibraryEffects", () => {
@@ -173,6 +174,7 @@ describe("useLibraryEffects", () => {
         setTagColorOpen: () => undefined,
         setExternalProgramsOpen: () => undefined,
         setMcpOpen: () => undefined,
+        setPrintQueueOpen: () => undefined,
         applyDownloadsFolder: async () => undefined,
         libraryBusy: { current: false },
         setBusy: () => undefined,

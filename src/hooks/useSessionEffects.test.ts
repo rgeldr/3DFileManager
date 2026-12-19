@@ -97,6 +97,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
   const setTagColorOpen = vi.fn();
   const setExternalProgramsOpen = vi.fn();
   const setMcpOpen = vi.fn();
+  const setPrintQueueOpen = vi.fn();
   const refreshLists = vi.fn(async () => undefined);
   const runDiskOp = vi.fn(async () => undefined);
   const runImport = vi.fn(async () => undefined);
@@ -115,6 +116,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
       openTagColors: () => undefined,
       openExternalPrograms: () => undefined,
       openMcpServer: () => undefined,
+      openPrintQueue: () => undefined,
       setDownloadsFolder: () => undefined,
       openNewWindow: () => undefined,
     },
@@ -176,6 +178,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
     setTagColorOpen,
     setExternalProgramsOpen,
     setMcpOpen,
+    setPrintQueueOpen,
     applyDownloadsFolder: vi.fn(async () => undefined),
     libraryBusy: { current: false },
     setBusy: vi.fn(),

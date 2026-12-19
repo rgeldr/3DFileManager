@@ -53,6 +53,8 @@
   --print-unprinted-bg: #2a2d2f;
   --print-unprinted-fg: #c5c7c9;
   --print-unprinted-border: #6b7078;
+  --print-queue-column-bg: #161819;
+  --print-queue-card-bg: #242729;
 }
 
 :root[data-theme="light"] {
@@ -97,4 +99,6 @@
   --print-unprinted-bg: #ececec;
   --print-unprinted-fg: #3c4043;
   --print-unprinted-border: #8a8d91;
+  --print-queue-column-bg: #f3f3f3;
+  --print-queue-card-bg: #ffffff;
 }

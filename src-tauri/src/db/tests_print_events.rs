@@ -293,3 +293,42 @@
         assert_eq!(leftover, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn print_queue_board_groups_five_columns_and_skips_unprinted() {
+        let (dir, db) = scratch("queue-board");
+        let want = db.insert_file("want.stl", "want.stl", "stl", 1, "sha-w", 1, None, None).unwrap();
+        let queued = db.insert_file("queued.stl", "queued.stl", "stl", 1, "sha-q", 1, None, None).unwrap();
+        let printing = db.insert_file("printing.stl", "printing.stl", "stl", 1, "sha-p", 1, None, None).unwrap();
+        let printed = db.insert_file("printed.stl", "printed.stl", "stl", 1, "sha-d", 1, None, None).unwrap();
+        let failed = db.insert_file("failed.stl", "failed.stl", "stl", 1, "sha-f", 1, None, None).unwrap();
+        let idle = db.insert_file("idle.stl", "idle.stl", "stl", 1, "sha-i", 1, None, None).unwrap();
+        db.set_print_status(want, "want").unwrap();
+        db.set_print_status(queued, "queued").unwrap();
+        db.set_print_status(printing, "printing").unwrap();
+        db.log_print_event(printed, 10, "printed", 1, "", "", "", None).unwrap();
+        db.set_print_status(failed, "failed").unwrap();
+        let board: PrintQueueBoard = db.get_print_queue_board().unwrap();
+        let want_card: &PrintQueueCard = &board.want[0];
+        assert_eq!(want_card.id, want);
+        assert_eq!(board.want.iter().map(|card| card.id).collect::<Vec<_>>(), vec![want]);
+        assert_eq!(board.queued.iter().map(|card| card.id).collect::<Vec<_>>(), vec![queued]);
+        assert_eq!(board.printing.iter().map(|card| card.id).collect::<Vec<_>>(), vec![printing]);
+        assert_eq!(board.printed.iter().map(|card| card.id).collect::<Vec<_>>(), vec![printed]);
+        assert_eq!(board.failed.iter().map(|card| card.id).collect::<Vec<_>>(), vec![failed]);
+        assert_eq!(board.want[0].sort_name, "want");
+        assert!(!board.want.iter().any(|card| card.id == idle));
+        db.conn
+            .execute("UPDATE files SET missing = 1 WHERE id = ?1", [queued])
+            .unwrap();
+        let without_missing = db.get_print_queue_board().unwrap();
+        assert!(without_missing.queued.is_empty());
+        db.set_print_status(want, "printing").unwrap();
+        let moved = db.get_print_queue_board().unwrap();
+        assert!(moved.want.is_empty());
+        assert_eq!(
+            moved.printing.iter().map(|card| card.id).collect::<Vec<_>>(),
+            vec![printing, want]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }

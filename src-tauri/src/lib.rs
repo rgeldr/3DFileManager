@@ -177,7 +177,8 @@ pub fn run() {
             set_print_status,
             log_print_event,
             list_print_events,
-            delete_print_event
+            delete_print_event,
+            get_print_queue_board
         ])
         .build(tauri::generate_context!())
         .expect("error while running 3D File Library")
