@@ -2,22 +2,50 @@ use serde_json::{json, Value};
 
 use super::tools::McpHost;
 
-const PROTOCOL_VERSION: &str = "2024-11-05";
+const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
+    "2024-11-05",
+    "2025-03-26",
+    "2025-06-18",
+    "2025-11-25",
+];
 
+pub enum McpPostResult {
+    Json(String),
+    Accepted,
+}
+
+#[cfg(test)]
 pub fn handle_json_rpc(host: &McpHost, body: &str) -> String {
-    match handle_json_rpc_value(host, body) {
+    match handle_mcp_post(host, body) {
+        McpPostResult::Json(text) => text,
+        McpPostResult::Accepted => String::new(),
+    }
+}
+
+pub fn handle_mcp_post(host: &McpHost, body: &str) -> McpPostResult {
+    if is_json_rpc_notification(body) {
+        return McpPostResult::Accepted;
+    }
+    McpPostResult::Json(match handle_json_rpc_value(host, body) {
         Ok(value) => serde_json::to_string(&value).unwrap_or_else(|_| {
             serde_json::to_string(&error_response(None, -32603, "Internal error")).unwrap_or_default()
         }),
         Err(resp) => serde_json::to_string(&resp).unwrap_or_else(|_| {
             serde_json::to_string(&error_response(None, -32603, "Internal error")).unwrap_or_default()
         }),
-    }
+    })
+}
+
+fn is_json_rpc_notification(body: &str) -> bool {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .is_some_and(|value| value.get("method").is_some() && value.get("id").is_none())
 }
 
 fn handle_json_rpc_value(host: &McpHost, body: &str) -> Result<Value, Value> {
     let parsed: Value = serde_json::from_str(body).map_err(|_| error_response(None, -32700, "Parse error"))?;
-  let id = parsed.get("id").cloned();
+    let id = parsed.get("id").cloned();
     let method = parsed
         .get("method")
         .and_then(|v| v.as_str())
@@ -26,6 +54,7 @@ fn handle_json_rpc_value(host: &McpHost, body: &str) -> Result<Value, Value> {
     let result = match method {
         "initialize" => ok_result(id.clone(), initialize_result(&params))?,
         "notifications/initialized" => return Ok(json!({})),
+        "ping" => ok_result(id.clone(), json!({}))?,
         "tools/list" => ok_result(id.clone(), json!({ "tools": host_tool_list(host) }))?,
         "tools/call" => {
             let name = params
@@ -48,9 +77,17 @@ fn ok_result(id: Option<Value>, result: Value) -> Result<Value, Value> {
 }
 
 fn initialize_result(params: &Value) -> Value {
-    let _client_version = params.get("protocolVersion").and_then(|v| v.as_str());
+    let requested = params
+        .get("protocolVersion")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let protocol_version = if SUPPORTED_PROTOCOL_VERSIONS.contains(&requested) {
+        requested
+    } else {
+        DEFAULT_PROTOCOL_VERSION
+    };
     json!({
-        "protocolVersion": PROTOCOL_VERSION,
+        "protocolVersion": protocol_version,
         "capabilities": {
             "tools": {}
         },
