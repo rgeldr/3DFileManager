@@ -266,6 +266,21 @@
     }
 
     #[test]
+    fn print_events_require_a_real_file_id() {
+        let (dir, db) = scratch("fk");
+        let err = db
+            .conn
+            .execute(
+                "INSERT INTO print_events (file_id, printed_at, outcome, quantity, notes, material, printer, created_at)
+                 VALUES (999, 1, 'printed', 1, '', '', '', 1)",
+                [],
+            )
+            .unwrap_err();
+        assert!(err.to_string().to_lowercase().contains("foreign") || err.to_string().contains("FOREIGN"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn deleting_a_file_cascades_print_events() {
         let (dir, db) = scratch("cascade");
         let id = db.insert_file("d.stl", "d.stl", "stl", 1, "sha-d", 1, None, None).unwrap();
