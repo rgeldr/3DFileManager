@@ -4,10 +4,12 @@ import type { FileRow } from "../types";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const deleteFiles = vi.fn();
+const recycleDownloadPaths = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
     deleteFiles: (...args: unknown[]) => deleteFiles(...args),
+    recycleDownloadPaths: (...args: unknown[]) => recycleDownloadPaths(...args),
   },
 }));
 
@@ -51,6 +53,11 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     runDiskOp,
     setSelected: vi.fn(),
     refreshLists: vi.fn(async () => undefined),
+    downloadsMenu: null,
+    downloadsSelected: [],
+    refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
+    setDownloadsSelected: vi.fn(),
+    setError: vi.fn(),
     ...overrides,
   };
 }
@@ -164,6 +171,35 @@ describe("useKeyboardShortcuts", () => {
     });
     expect(props.openDeleteFolderConfirm).toHaveBeenCalledWith(15);
     expect(props.runDiskOp).not.toHaveBeenCalled();
+  });
+
+  it("recycles downloads selection on Delete and ignores typing targets", () => {
+    recycleDownloadPaths.mockResolvedValue({ failed: [], cancelled: false });
+    const tile = gridTarget();
+    const props = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\a.stl", "C:\\Users\\me\\Downloads\\b.zip"],
+    });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).toHaveBeenCalledWith([
+      "C:\\Users\\me\\Downloads\\a.stl",
+      "C:\\Users\\me\\Downloads\\b.zip",
+    ]);
+
+    recycleDownloadPaths.mockClear();
+    const grid = document.createElement("div");
+    grid.className = "grid-wrap";
+    const input = document.createElement("input");
+    grid.appendChild(input);
+    document.body.appendChild(grid);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
   });
 
   it("removes the listener on unmount", () => {

@@ -395,7 +395,7 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}
@@ -447,7 +447,7 @@ describe("AppShell", () => {
       setDownloadsSelected: () => undefined,
       downloadsMenu: null,
       setDownloadsMenu: () => undefined,
-      refreshDownloads: async () => undefined,
+      refreshDownloads: async () => ({ status: "unset" as const }),
       applyDownloadsFolder: async () => undefined,
       selectedDownloadRow: {
         name: "boat.stl",
@@ -845,7 +845,7 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}
@@ -933,7 +933,7 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}

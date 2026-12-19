@@ -114,6 +114,26 @@ describe("FolderPicker", () => {
     delete (HTMLElement.prototype as { scrollIntoView?: () => void }).scrollIntoView;
   });
 
+  it("resets scrollTop when stepping into a subfolder", () => {
+    const deep = [
+      folder(1, null, "L1"),
+      folder(2, 1, "L2"),
+      ...Array.from({ length: 25 }, (_, index) => folder(index + 10, null, `Folder ${index + 1}`)),
+    ];
+    function Harness() {
+      const [browse, setBrowse] = useState<Browse>({ type: "root" });
+      return (
+        <FolderPicker folders={deep} libraryName="Library" browse={browse} onBrowseChange={setBrowse} />
+      );
+    }
+    render(<Harness />);
+    const list = screen.getByRole("listbox", { name: "Destination folder" });
+    Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: 240 });
+    fireEvent.click(screen.getByRole("option", { name: "L1" }));
+    expect(list.scrollTop).toBe(0);
+    expect(screen.getByRole("option", { name: "L2" })).toBeTruthy();
+  });
+
   it("returns focus to the folder list after stepping in", () => {
     function Harness() {
       const [browse, setBrowse] = useState<Browse>({ type: "root" });

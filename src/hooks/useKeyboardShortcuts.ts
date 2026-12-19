@@ -7,6 +7,7 @@ import {
   focusedGridFolderId,
   isTypingTarget,
 } from "../lib/deleteKey";
+import { runDownloadsRecycle } from "../lib/downloadsDelete";
 import type { Browse, FileRow } from "../types";
 
 type RunDisk = (opts: {
@@ -23,19 +24,41 @@ export function useKeyboardShortcuts(s: {
   dialogOpen: boolean;
   folderTagTarget: { folderId: number | null; name: string } | null;
   fileMenu: { fileId: number } | null;
+  downloadsMenu: unknown;
+  downloadsSelected: string[];
   selected: number[];
   openDeleteFolderConfirm: (folderId: number) => void;
   files: FileRow[];
   runDiskOp: RunDisk;
   setSelected: (ids: number[]) => void;
   refreshLists: () => Promise<void>;
+  refreshDownloads: () => Promise<import("../types").ListDownloadsResult>;
+  setDownloadsSelected: (value: string[] | ((previous: string[]) => string[])) => void;
+  setError: (message: string) => void;
 }) {
   const {
-    browse, dialogOpen, folderTagTarget, fileMenu, selected,
-    openDeleteFolderConfirm, files, runDiskOp, setSelected, refreshLists,
+    browse, dialogOpen, folderTagTarget, fileMenu, downloadsMenu, downloadsSelected, selected,
+    openDeleteFolderConfirm, files, runDiskOp, setSelected, refreshLists, refreshDownloads,
+    setDownloadsSelected, setError,
   } = s;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const typing = isTypingTarget(event.target);
+      const blocked = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
+      if (browse.type === "downloads") {
+        if (event.key !== "Delete" || typing || blocked) return;
+        if (deleteKeyFocus(event.target) !== "grid") return;
+        if (downloadsSelected.length === 0) return;
+        event.preventDefault();
+        runDownloadsRecycle({
+          paths: downloadsSelected,
+          runDiskOp,
+          refreshDownloads,
+          setDownloadsSelected,
+          setError,
+        });
+        return;
+      }
       const focus = deleteKeyFocus(event.target);
       const sidebarFolderId = focus === "sidebar"
         ? (focusedFolderId(event.target) ?? (browse.type === "folder" ? browse.id : null))
@@ -43,10 +66,8 @@ export function useKeyboardShortcuts(s: {
       const gridFolderId = focus === "grid" ? focusedGridFolderId(event.target) : null;
       const command = deleteKeyCommand({
         key: event.key,
-        typing: isTypingTarget(event.target),
-        dialogOpen: Boolean(
-          dialogOpen || folderTagTarget || fileMenu,
-        ),
+        typing,
+        dialogOpen: blocked,
         focus,
         selectedCount: selected.length,
         folderId: sidebarFolderId,
@@ -83,12 +104,17 @@ export function useKeyboardShortcuts(s: {
   }, [
     browse,
     dialogOpen,
+    downloadsMenu,
+    downloadsSelected,
     fileMenu,
     files,
     folderTagTarget,
     openDeleteFolderConfirm,
+    refreshDownloads,
     refreshLists,
     runDiskOp,
     selected,
+    setDownloadsSelected,
+    setError,
   ]);
 }

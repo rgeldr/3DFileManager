@@ -33,8 +33,16 @@ export function FolderPicker({
 
   useEffect(() => {
     setFocusIndex(-1);
+    const list = listRef.current;
+    if (list) {
+      try {
+        list.scrollTop = 0;
+      } catch {
+        // Some test doubles expose scrollTop as read-only.
+      }
+    }
     if (isTypingTarget(document.activeElement)) return;
-    listRef.current?.focus();
+    list?.focus();
   }, [browseKey]);
 
   useEffect(() => {

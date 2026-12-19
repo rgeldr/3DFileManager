@@ -234,10 +234,11 @@ export function useLibrary() {
     }
   }, [browse, creator, query, selectedTagIds, selectedTypeIds, sort, tagMatch, settings?.searchScope]);
 
-  const refreshDownloads = useCallback(async () => {
+  const refreshDownloads = useCallback(async (): Promise<ListDownloadsResult> => {
     const result = await api.listDownloads();
     setDownloadsList(result);
     setDownloadsTruncated(result.status === "ok" && result.truncated);
+    return result;
   }, []);
 
   const applyDownloadsFolder = useCallback(async (path: string | null) => {

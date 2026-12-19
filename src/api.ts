@@ -117,6 +117,8 @@ export const api = {
   cancelDiskOp: () => invoke<void>("cancel_disk_op"),
   recyclePaths: (paths: string[]) =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_paths", { paths }),
+  recycleDownloadPaths: (paths: string[]) =>
+    invoke<{ failed: string[]; cancelled: boolean }>("recycle_download_paths", { paths }),
   recycleLastImport: () =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_last_import"),
   moveFiles: (ids: number[], folderId: number | null) =>

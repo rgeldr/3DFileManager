@@ -1,11 +1,14 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
 use walkdir::WalkDir;
 
 use crate::db::AppDb;
+use crate::import;
+use crate::relocate::DiskProgress;
 use crate::names::{extension_of, is_archive, is_supported_file};
 use crate::settings::Settings;
 
@@ -244,6 +247,42 @@ pub fn list_downloads(db: &AppDb) -> Result<ListDownloadsResult, String> {
         return Ok(ListDownloadsResult::Missing);
     }
     Ok(list_downloads_walk(&canonical_root, WalkCaps::production()))
+}
+
+/// Recycle download files only after the same containment checks as reveal.
+pub fn recycle_download_paths_in_saved_folder(
+    db: &AppDb,
+    paths: &[String],
+    cancel: &AtomicBool,
+    progress: impl FnMut(DiskProgress),
+) -> Result<(Vec<String>, bool), String> {
+    if db.settings().downloads_folder.is_none() {
+        return Err("Choose a Downloads folder first.".into());
+    }
+    let mut allowed = Vec::new();
+    let mut failed = Vec::new();
+    for path in paths {
+        match reveal_download_in_folder(db, path) {
+            Ok(canonical) => allowed.push(canonical.to_string_lossy().to_string()),
+            Err(message) => failed.push(format!("{path}: {message}")),
+        }
+    }
+    if allowed.is_empty() {
+        return Ok((failed, false));
+    }
+    let (mut recycle_failed, cancelled) =
+        import::recycle_paths_with(&allowed, &[], cancel, progress)?;
+    failed.append(&mut recycle_failed);
+    Ok((failed, cancelled))
+}
+
+pub fn reveal_download_in_folder(db: &AppDb, path: &str) -> Result<PathBuf, String> {
+    let saved = db
+        .settings()
+        .downloads_folder
+        .as_deref()
+        .ok_or_else(|| "Choose a Downloads folder first.".to_string())?;
+    allowed_reveal_target(Path::new(saved), Path::new(path))
 }
 
 pub fn allowed_reveal_target(downloads_root: &Path, candidate: &Path) -> Result<PathBuf, String> {
@@ -778,6 +817,44 @@ mod tests {
         symlink(&outside, &downloads).unwrap();
         assert!(saved_root_redirects(&downloads));
         assert!(matches!(list_downloads(&db).unwrap(), ListDownloadsResult::Missing));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_respects_saved_folder_containment() {
+        use std::sync::atomic::AtomicBool;
+        let dir = temp_dir("dl-recycle");
+        let downloads = dir.join("downloads");
+        let outside = dir.join("outside");
+        fs::create_dir_all(&downloads).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let inside = downloads.join("part.stl");
+        let away = outside.join("part.stl");
+        fs::write(&inside, b"s").unwrap();
+        fs::write(&away, b"s").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let cancel = AtomicBool::new(false);
+        let (failed, cancelled) = recycle_download_paths_in_saved_folder(
+            &db,
+            &[inside.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert!(!cancelled);
+        assert!(failed.is_empty());
+        assert!(!inside.exists());
+        let (failed, cancelled) = recycle_download_paths_in_saved_folder(
+            &db,
+            &[away.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert!(!cancelled);
+        assert_eq!(failed.len(), 1);
+        assert!(away.exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

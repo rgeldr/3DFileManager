@@ -92,6 +92,7 @@ const sampleArgs: Record<string, unknown[]> = {
   openInDefaultApp: [1],
   revealFile: [1],
   revealPath: ["C:\\Users\\me\\Downloads\\file.stl"],
+  recycleDownloadPaths: [["C:\\Users\\me\\Downloads\\a.stl"]],
   setDownloadsFolder: ["C:\\Users\\me\\Downloads"],
   listDownloads: [],
   textPreview: [1],
