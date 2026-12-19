@@ -109,4 +109,58 @@ describe("PrintersDialog", () => {
     printer.serial = "01ABCDEF";
     expect(validatePrinterDraft(printer)).toBeNull();
   });
+
+  it("saves an access code through the secret command and never echoes it", async () => {
+    const row: PrinterListItem = {
+      ...defaultPrinterConfig("bambuLan"),
+      id: "p-a1",
+      name: "A1",
+      host: "10.0.0.8",
+      serial: "ABC123",
+      hasSecret: false,
+    };
+    listPrinters.mockResolvedValue([row]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    setPrinterSecret.mockResolvedValue(undefined);
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await screen.findByText("A1");
+    fireEvent.change(screen.getByLabelText(/Access code or API key/i), {
+      target: { value: "placeholder-secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPrinterSecret).toHaveBeenCalledWith("p-a1", "placeholder-secret"));
+    expect(calls.setError).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue("placeholder-secret")).toBeNull();
+  });
+
+  it("removes the selected printer and clears its stored secret", async () => {
+    const row: PrinterListItem = {
+      ...defaultPrinterConfig("moonraker"),
+      id: "p-rm",
+      name: "Spare",
+      host: "10.0.0.9",
+      hasSecret: true,
+    };
+    listPrinters.mockResolvedValue([row]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    clearPrinterSecret.mockResolvedValue(undefined);
+    const { model } = app();
+    render(<PrintersDialog app={model} />);
+    await screen.findByText("Spare");
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(setPrinters).toHaveBeenCalledWith([]));
+    expect(clearPrinterSecret).toHaveBeenCalledWith("p-rm");
+  });
+
+  it("shows a validation error when saving a printer without a host", async () => {
+    listPrinters.mockResolvedValue([]);
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Moonraker/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.setError).toHaveBeenCalled());
+    expect(setPrinters).not.toHaveBeenCalled();
+  });
 });

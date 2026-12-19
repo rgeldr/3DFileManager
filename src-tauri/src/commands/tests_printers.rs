@@ -108,3 +108,48 @@ fn printers_json_never_stores_secret_fields() {
     assert!(!text.to_lowercase().contains("api_key"));
     assert!(!text.to_lowercase().contains("password"));
 }
+
+#[test]
+fn set_printers_work_saves_non_secret_profiles() {
+    let dir = scratch_printers("set-work");
+    let store = crate::printers::PrintersStore::new(&dir);
+    let saved = set_printers_work(&store, vec![moonraker_printer("p1")]).unwrap();
+    assert_eq!(saved.len(), 1);
+    let text = std::fs::read_to_string(store.path()).unwrap();
+    assert!(text.contains("p1"));
+    assert!(!text.to_lowercase().contains("api_key"));
+}
+
+#[test]
+fn secret_work_round_trip_stays_out_of_printers_json() {
+    let dir = scratch_printers("secret-work");
+    let store = crate::printers::PrintersStore::new(&dir);
+    set_printers_work(&store, vec![bambu_printer("p1")]).unwrap();
+    let secrets = crate::printers::PrinterSecretStore::new(crate::printers::MemSecretStore::new());
+    set_printer_secret_work(&secrets, "p1", "placeholder-secret").unwrap();
+    assert_eq!(
+        secrets.get_access("p1").unwrap().as_deref(),
+        Some("placeholder-secret")
+    );
+    let text = std::fs::read_to_string(store.path()).unwrap();
+    assert!(!text.contains("placeholder-secret"));
+    clear_printer_secret_work(&secrets, "p1").unwrap();
+    assert!(secrets.get_access("p1").unwrap().is_none());
+}
+
+#[test]
+fn secret_work_rejects_empty_printer_id() {
+    let secrets = crate::printers::PrinterSecretStore::new(crate::printers::MemSecretStore::new());
+    assert!(set_printer_secret_work(&secrets, "  ", "placeholder-secret").is_err());
+    assert!(clear_printer_secret_work(&secrets, "").is_err());
+}
+
+#[cfg(not(windows))]
+#[test]
+fn os_secret_store_is_unavailable_off_windows() {
+    use crate::printers::SecretStore;
+    let store = crate::printers::OsSecretStore::new();
+    assert!(store.get("svc", "acct").is_err());
+    assert!(store.set("svc", "acct", "placeholder-secret").is_err());
+    assert!(store.delete("svc", "acct").is_err());
+}

@@ -167,6 +167,7 @@ describe("useLibraryEffects", () => {
         setAboutOpen: () => undefined,
         setTagColorOpen: () => undefined,
         setExternalProgramsOpen: () => undefined,
+        setPrintersOpen: () => undefined,
         applyDownloadsFolder: async () => undefined,
         libraryBusy: { current: false },
         setBusy: () => undefined,

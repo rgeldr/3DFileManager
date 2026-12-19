@@ -190,6 +190,8 @@ mod tests {
         let store = PrintersStore::new(&dir);
         let doc = store.load().unwrap();
         assert_eq!(doc, PrintersDocument::default());
+        assert_eq!(PrintersDocument::default().version, PRINTERS_FILE_VERSION);
+        assert!(PrintersDocument::default().printers.is_empty());
     }
 
     #[test]
@@ -260,6 +262,28 @@ mod tests {
             let _ = listener.accept();
         });
         probe_tcp("127.0.0.1", port).unwrap();
+    }
+
+    #[test]
+    fn default_ports_match_lan_protocols() {
+        assert_eq!(default_mqtt_port(), 8883);
+        assert_eq!(default_ftps_port(), 990);
+        assert_eq!(default_moonraker_port(), 7125);
+        assert!(default_enabled());
+        let bambu = PrinterConfig {
+            id: "b".into(),
+            name: "A1".into(),
+            kind: PrinterKind::BambuLan,
+            host: "10.0.0.1".into(),
+            mqtt_port: default_mqtt_port(),
+            ftps_port: default_ftps_port(),
+            moonraker_port: default_moonraker_port(),
+            serial: "ABC".into(),
+            cert_fingerprint: String::new(),
+            enabled: default_enabled(),
+            profile_notes: String::new(),
+        };
+        assert_eq!(monitor_port(&bambu), 8883);
     }
 
     #[test]
