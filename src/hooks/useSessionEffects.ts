@@ -82,6 +82,7 @@ export function useSessionEffects(s: {
   setAboutOpen: (open: boolean) => void;
   setTagColorOpen: (open: boolean) => void;
   setExternalProgramsOpen: (open: boolean) => void;
+  setPrintersOpen: (open: boolean) => void;
   applyDownloadsFolder: (path: string | null) => Promise<void>;
   libraryBusy: { current: boolean };
   setBusy: React.Dispatch<React.SetStateAction<string | null>>;
@@ -94,7 +95,7 @@ export function useSessionEffects(s: {
     browse, query, creator, selectedTagIds, selectedTypeIds, tagMatch, sort, setPreviewIconsEnabled, aboutOpen, setAboutVersion,
     setAboutVersionFailed, creatorTarget, setCreatorFileCount, includeSubfolders, fileMenu, setFileMenu,
     folderTagTarget, setFolderTagFileCount, diskProgress, setDiskDialog, toastTimer, actions, runDiskOp,
-    runImport, setAboutOpen, setTagColorOpen, setExternalProgramsOpen, applyDownloadsFolder,
+    runImport, setAboutOpen, setTagColorOpen, setExternalProgramsOpen, setPrintersOpen, applyDownloadsFolder,
     libraryBusy, setBusy, setImporting,
   } = s;
   useEffect(() => {
@@ -223,6 +224,7 @@ export function useSessionEffects(s: {
       },
       openTagColors: () => setTagColorOpen(true),
       openExternalPrograms: () => setExternalProgramsOpen(true),
+      openPrinters: () => setPrintersOpen(true),
       setDownloadsFolder: () => {
         void pickDownloadsFolder().then((path) => {
           if (path) void applyDownloadsFolder(path).catch((err) => setError(String(err)));

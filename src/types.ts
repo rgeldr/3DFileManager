@@ -28,6 +28,30 @@ export interface ProgramSuggestion {
   path: string | null;
 }
 
+export type PrinterKind = "bambuLan" | "moonraker";
+
+export interface PrinterConfig {
+  id: string;
+  name: string;
+  kind: PrinterKind;
+  host: string;
+  mqttPort: number;
+  ftpsPort: number;
+  moonrakerPort: number;
+  serial: string;
+  certFingerprint: string;
+  enabled: boolean;
+  profileNotes: string;
+}
+
+export interface PrinterListItem extends PrinterConfig {
+  hasSecret: boolean;
+}
+
+export interface PrinterConnectionResult {
+  message: string;
+}
+
 export interface Settings {
   libraryRoot: string | null;
   theme: "dark" | "light";

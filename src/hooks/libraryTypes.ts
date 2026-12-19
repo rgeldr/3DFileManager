@@ -86,6 +86,7 @@ export interface Actions {
   showAbout: () => void;
   openTagColors: () => void;
   openExternalPrograms: () => void;
+  openPrinters: () => void;
   setDownloadsFolder: () => void;
   openNewWindow: () => void;
 }

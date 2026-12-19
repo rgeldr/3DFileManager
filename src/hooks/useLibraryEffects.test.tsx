@@ -94,6 +94,7 @@ const actions: Actions = {
   showAbout: () => undefined,
   openTagColors: () => undefined,
   openExternalPrograms: () => undefined,
+  openPrinters: () => undefined,
   setDownloadsFolder: () => undefined,
   openNewWindow: () => undefined,
 };
@@ -170,6 +171,7 @@ describe("useLibraryEffects", () => {
         setAboutOpen: () => undefined,
         setTagColorOpen: () => undefined,
         setExternalProgramsOpen: () => undefined,
+        setPrintersOpen: () => undefined,
         applyDownloadsFolder: async () => undefined,
         libraryBusy: { current: false },
         setBusy: () => undefined,

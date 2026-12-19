@@ -97,6 +97,11 @@ const sampleArgs: Record<string, unknown[]> = {
   listDownloads: [],
   textPreview: [1],
   openNewWindow: [],
+  listPrinters: [],
+  setPrinters: [[{ id: "p1", name: "A1", kind: "bambuLan", host: "10.0.0.1", mqttPort: 8883, ftpsPort: 990, moonrakerPort: 7125, serial: "ABC", certFingerprint: "", enabled: true, profileNotes: "" }]],
+  setPrinterSecret: ["p1", "placeholder-secret"],
+  clearPrinterSecret: ["p1"],
+  testPrinterConnection: ["p1"],
 };
 
 describe("api command contract", () => {
