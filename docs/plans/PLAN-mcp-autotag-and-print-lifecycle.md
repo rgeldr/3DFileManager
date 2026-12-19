@@ -60,7 +60,7 @@ Windows Tauri 2 app. Catalog: `%APPDATA%\3D File Library\library.db` (`data_dir(
 | Area | Path | Notes for this plan |
 | --- | --- | --- |
 | Command registration | `src-tauri/src/lib.rs` `generate_handler!` | Commands live in `include!("commands/….rs")`, not `mod commands`. New command files must be included from `lib.rs`. |
-| Command import test | `src-tauri/src/commands/tests_library_events.rs` | Lists every `commands/*.rs` file. A new command file must be added there. |
+| Command import test | `src-tauri/src/commands/tests_library_events.rs` | `shared_command_imports_are_centralized_in_lib_rs` currently lists `library.rs`, `settings.rs`, `files.rs`, `import_cmd.rs`, `thumbs.rs`, `downloads.rs`, `windows.rs` (not `open.rs`). Add new command files that emit `library-changed` to that list. |
 | IPC parity | `src/api.ts`, `src/api.test.ts` | Every UI `invoke` must match `generate_handler!`. MCP HTTP is **not** a Tauri command. |
 | Schema | `src-tauri/src/db/schema.rs` | `user_version` **1–4**. v1 `SCHEMA_BODY`; v2 `files.thumb_attempts`; v3 recreate `files_au`; v4 tag colors. Next migration is **v5**. |
 | `files` | same | `creator`, `notes`, `tags_text`, `thumb_status`, `sha256`, `stored_relpath`. **`mtime` and `imported_at` are unix seconds** (`chrono_now` / `file_mtime` use `as_secs()`). UI `formatFileDate` multiplies by 1000. |
@@ -214,7 +214,7 @@ Help menu, settings, loopback server, v1 tools, wiki.
 | 4 | `search_files` `untagged_only`; pagination; `get_file` by id; missing id | `db/tests_listing.rs` or new `db/tests_mcp.rs` |
 | 5 | `add_file_tags` merges and updates `tags_text`; `set_file_tags` replaces; `update_file_meta` sets creator | existing tag tests + MCP work tests |
 | 6 | Dialog: off state, copy payload matches `build_mcp_client_config` | Vitest |
-| 7 | `api.test.ts` + `tests_library_events.rs` include any new **UI** commands (`get_mcp_connection_info`, `set_mcp_enabled`, `set_mcp_port`) | Vitest / cargo |
+| 7 | `api.test.ts` samples for new UI commands; `mutating_commands_emit_one_library_changed_with_the_right_kind` includes `set_mcp_enabled` / `set_mcp_port` as `settings` | Vitest / cargo |
 
 Expected files: `src-tauri/src/mcp/` (jsonrpc + tools), `commands/mcp.rs`, `settings.rs`, `lib.rs`, `src/components/McpServerDialog.tsx`, `MenuBar.tsx`, `docs/wiki/MCP-Server.md`.
 
@@ -236,7 +236,7 @@ Expected files: `src-tauri/src/mcp/` (jsonrpc + tools), `commands/mcp.rs`, `sett
 | 2 | Filter writes `printFilter` into `listFiles` / count calls | Vitest |
 | 3 | Log dialog calls `logPrintEvent`; inspector lists `listPrintEvents` | Vitest |
 | 4 | Context menu actions target the selection | Vitest |
-| 5 | `api.test.ts` samples for the new commands | Vitest |
+| 5 | `api.test.ts` samples; mutating print commands emit `Files` in `tests_library_events.rs` | Vitest / cargo |
 
 Browser-check dark and light after this PR (badges, inspector, filter).
 
