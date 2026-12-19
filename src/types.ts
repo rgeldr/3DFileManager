@@ -28,6 +28,58 @@ export interface ProgramSuggestion {
   path: string | null;
 }
 
+export type PrinterKind = "bambuLan" | "moonraker";
+
+export interface PrinterConfig {
+  id: string;
+  name: string;
+  kind: PrinterKind;
+  host: string;
+  mqttPort: number;
+  ftpsPort: number;
+  moonrakerPort: number;
+  serial: string;
+  certFingerprint: string;
+  enabled: boolean;
+  profileNotes: string;
+}
+
+export interface PrinterListItem extends PrinterConfig {
+  hasSecret: boolean;
+}
+
+export interface PrinterConnectionResult {
+  message: string;
+}
+
+export type PrinterConnectionState = "offline" | "connecting" | "online" | "error";
+export type PrinterMachineState =
+  | "unknown"
+  | "idle"
+  | "preparing"
+  | "printing"
+  | "paused"
+  | "finished"
+  | "failed"
+  | "cancelled";
+
+export interface PrinterSnapshot {
+  printerId: string;
+  connection: PrinterConnectionState;
+  machineState: PrinterMachineState;
+  jobName: string | null;
+  progressPercent: number | null;
+  remainingSec: number | null;
+  elapsedSec: number | null;
+  nozzleC: number | null;
+  nozzleTargetC: number | null;
+  bedC: number | null;
+  bedTargetC: number | null;
+  statusMessage: string | null;
+  revision: number;
+  updatedAt: number;
+}
+
 export interface Settings {
   libraryRoot: string | null;
   theme: "dark" | "light";

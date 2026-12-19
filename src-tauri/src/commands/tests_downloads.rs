@@ -201,3 +201,88 @@
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn recycle_download_paths_work_recycles_inside_and_rejects_outside() {
+        let (dir, db) = scratch_downloads("recycle-work");
+        let inside = dir.join("downloads").join("model.stl");
+        let outside = dir.join("escape.stl");
+        std::fs::write(&outside, b"nope").unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let outcome = recycle_download_paths_work(
+            &db,
+            &[inside.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert!(!outcome.cancelled);
+        assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+        assert!(!inside.exists());
+        let rejected = recycle_download_paths_work(
+            &db,
+            &[outside.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(rejected.failed.len(), 1);
+        assert!(outside.exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_work_requires_a_configured_folder() {
+        let dir = unique_temp_dir("recycle-none");
+        assert_not_user_downloads(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = db::open(&dir).unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let err = match recycle_download_paths_work(&db, &["x.stl".into()], &cancel, |_| {}) {
+            Err(err) => err,
+            Ok(_) => panic!("expected recycle_download_paths_work to require a Downloads folder"),
+        };
+        assert!(err.contains("Downloads"), "{err}");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_work_skips_a_missing_listed_file() {
+        let (dir, db) = scratch_downloads("recycle-missing");
+        let missing = dir.join("downloads").join("gone.stl");
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let outcome = recycle_download_paths_work(
+            &db,
+            &[missing.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert!(!outcome.cancelled);
+        assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_work_errors_when_saved_folder_is_missing() {
+        let (dir, db) = scratch_downloads("recycle-missing-root");
+        let inside = dir.join("downloads").join("model.stl");
+        std::fs::remove_dir_all(dir.join("downloads")).unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let err = match recycle_download_paths_work(
+            &db,
+            &[inside.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        ) {
+            Err(err) => err,
+            Ok(_) => panic!("expected recycle_download_paths_work to error when the Downloads folder is missing"),
+        };
+        assert!(err.contains("missing"), "{err}");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }

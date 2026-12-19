@@ -122,6 +122,8 @@ export const api = {
   cancelDiskOp: () => invoke<void>("cancel_disk_op"),
   recyclePaths: (paths: string[]) =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_paths", { paths }),
+  recycleDownloadPaths: (paths: string[]) =>
+    invoke<{ failed: string[]; cancelled: boolean }>("recycle_download_paths", { paths }),
   recycleLastImport: () =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_last_import"),
   moveFiles: (ids: number[], folderId: number | null) =>
@@ -177,4 +179,14 @@ export const api = {
   }) => invoke<number>("log_print_event", args),
   listPrintEvents: (fileId: number) => invoke<PrintEventRow[]>("list_print_events", { fileId }),
   deletePrintEvent: (eventId: number) => invoke<void>("delete_print_event", { eventId }),
+  listPrinters: () => invoke<import("./types").PrinterListItem[]>("list_printers"),
+  setPrinters: (printers: import("./types").PrinterConfig[]) =>
+    invoke<import("./types").PrinterConfig[]>("set_printers", { printers }),
+  setPrinterSecret: (printerId: string, secret: string) =>
+    invoke<void>("set_printer_secret", { printerId, secret }),
+  clearPrinterSecret: (printerId: string) =>
+    invoke<void>("clear_printer_secret", { printerId }),
+  testPrinterConnection: (printerId: string) =>
+    invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
+  printerSnapshots: () => invoke<import("./types").PrinterSnapshot[]>("printer_snapshots"),
 };

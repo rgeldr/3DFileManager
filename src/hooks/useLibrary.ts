@@ -78,6 +78,7 @@ export function useLibrary() {
   const [tagColorOpen, setTagColorOpen] = useState(false);
   const [externalProgramsOpen, setExternalProgramsOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [printersOpen, setPrintersOpen] = useState(false);
   const [aboutVersion, setAboutVersion] = useState<string | null>(null);
   const [aboutVersionFailed, setAboutVersionFailed] = useState(false);
   const [dragFailure, setDragFailure] = useState<{ message: string; fileId: number } | null>(null);
@@ -126,6 +127,7 @@ export function useLibrary() {
     openTagColors: () => undefined,
     openExternalPrograms: () => undefined,
     openMcpServer: () => undefined,
+    openPrinters: () => undefined,
     setDownloadsFolder: () => undefined,
     openNewWindow: () => undefined,
   });
@@ -242,10 +244,11 @@ export function useLibrary() {
     }
   }, [browse, creator, query, selectedTagIds, selectedTypeIds, sort, tagMatch, printFilter, settings?.searchScope]);
 
-  const refreshDownloads = useCallback(async () => {
+  const refreshDownloads = useCallback(async (): Promise<ListDownloadsResult> => {
     const result = await api.listDownloads();
     setDownloadsList(result);
     setDownloadsTruncated(result.status === "ok" && result.truncated);
+    return result;
   }, []);
 
   const applyDownloadsFolder = useCallback(async (path: string | null) => {
@@ -559,7 +562,7 @@ export function useLibrary() {
   }, []);
 
   const dialogOpen = Boolean(
-    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || creatorTarget || dragFailure || printLogTarget || printStatusTarget,
+    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure || printLogTarget || printStatusTarget,
   );
   const dialogBlockRef = useRef(false);
   dialogBlockRef.current = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
@@ -617,7 +620,7 @@ export function useLibrary() {
     importCreator, setImportCreator, importTags, setImportTags, importTagText, setImportTagText,
     folderTagTarget, setFolderTagTarget, creatorTarget, setCreatorTarget, creatorValue, setCreatorValue,
     includeSubfolders, setIncludeSubfolders, creatorFileCount, setCreatorFileCount,
-    aboutOpen, setAboutOpen, tagColorOpen, setTagColorOpen, externalProgramsOpen, setExternalProgramsOpen, mcpOpen, setMcpOpen, aboutVersion, setAboutVersion, aboutVersionFailed, setAboutVersionFailed,
+    aboutOpen, setAboutOpen, tagColorOpen, setTagColorOpen, externalProgramsOpen, setExternalProgramsOpen, mcpOpen, setMcpOpen, printersOpen, setPrintersOpen, aboutVersion, setAboutVersion, aboutVersionFailed, setAboutVersionFailed,
     dragFailure, setDragFailure, fileMenu, setFileMenu, sidebarWidth, setSidebarWidth,
     inspectorWidth, setInspectorWidth, inspectorPinned, setInspectorPinned,
     sidebarPinned, setSidebarPinned,
