@@ -498,3 +498,15 @@ Optional manual fallback (unchanged): local signing per `README.md` § Release, 
 - [ ] Trial tag or `workflow_dispatch`; attach screenshot or release URL in PR
 - [ ] Graph-coverage report on PR; `npm run version:bump` only if implementation PR policy requires it
 - [ ] Do not merge until Jason reviews
+
+---
+
+## Printer integration — Bambu A1 + Centauri Carbon (Moonraker)
+
+**Status:** planning only ([`docs/plans/SPEC-printer-integration.md`](plans/SPEC-printer-integration.md)).
+
+**Goal (Jason).** Integrate two LAN printers into 3D File Library: **Bambu Lab A1** (MQTT + FTPS, firmware authorization caveats) and **Elegoo Centauri Carbon** (custom Klipper via **Moonraker**). Phased: **Phase 1** live status + automatic print lifecycle (`Want → Queued → Printing → Printed / Failed`); **Phase 2** upload/start/pause/cancel for machine-ready gcode/sliced jobs. Unified Rust `PrinterBackend`, SQLite printer profiles, secrets in OS keyring.
+
+**Baseline on `main`:** No print lifecycle columns yet; slice/open uses **View → External programs** and drag-out (`open_in_program`, `external_programs.rs`). Printer epic adds catalog lifecycle plus `PrinterManager` background tasks and new Tauri events.
+
+**Implementation:** Follow the spec PR breakdown (lifecycle schema → printer registry → Moonraker/Bambu backends → automation). The spec’s review section lists protocol corrections (Bambu remaining time in minutes, Moonraker progress fields, `.gcode.3mf` catalog extension, Developer Mode vs LAN Mode). Do not merge implementation until Jason reviews the spec and approves phasing.
