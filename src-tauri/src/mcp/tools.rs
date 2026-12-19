@@ -25,6 +25,12 @@ impl McpHost {
         }
     }
 
+    fn emit_files(&self) {
+        if let Some(app) = &self.app {
+            emit_library_changed(app, LibraryChangeKind::Files, "mcp");
+        }
+    }
+
     pub fn tool_definitions() -> Value {
         json!([
             tool_def("search_files", "Search catalog files", search_files_schema()),
@@ -34,6 +40,9 @@ impl McpHost {
             tool_def("set_file_tags", "Replace tags on one file", set_file_tags_schema()),
             tool_def("update_file_meta", "Update creator and/or notes", update_meta_schema()),
             tool_def("get_library_stats", "Library totals", json!({"type":"object","properties":{}})),
+            tool_def("set_print_status", "Set a file print status", set_print_status_schema()),
+            tool_def("log_print_event", "Append a print log row", log_print_event_schema()),
+            tool_def("list_print_events", "List print history for a file", list_print_events_schema()),
         ])
     }
 
@@ -46,6 +55,9 @@ impl McpHost {
             "set_file_tags" => self.set_file_tags(&args),
             "update_file_meta" => self.update_file_meta(&args),
             "get_library_stats" => self.get_library_stats(),
+            "set_print_status" => self.set_print_status(&args),
+            "log_print_event" => self.log_print_event(&args),
+            "list_print_events" => self.list_print_events(&args),
             _ => Err(format!("Unknown tool: {name}")),
         }
     }
@@ -68,6 +80,9 @@ impl McpHost {
             })
             .unwrap_or_default();
         let untagged_only = args.get("untagged_only").and_then(|v| v.as_bool()).unwrap_or(false);
+        let print_filter = crate::parse_print_filter(
+            args.get("print_filter").and_then(|v| v.as_str()).unwrap_or("all"),
+        )?;
         let mut limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
         limit = limit.clamp(1, 500);
         let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
@@ -92,7 +107,7 @@ impl McpHost {
                 limit: Some(limit),
                 offset,
                 untagged_only,
-                print_filter: PrintFilter::All,
+                print_filter,
             })
         })?;
         Ok(json!({
@@ -210,6 +225,64 @@ impl McpHost {
         })?;
         Ok(serde_json::to_value(stats).map_err(|e| e.to_string())?)
     }
+
+    fn set_print_status(&self, args: &Value) -> Result<Value, String> {
+        let id = args.get("id").and_then(|v| v.as_i64()).ok_or("id is required.")?;
+        let status = args
+            .get("status")
+            .and_then(|v| v.as_str())
+            .ok_or("status is required.")?
+            .to_string();
+        self.with_db(|db| {
+            db.library_root()?;
+            crate::set_print_status_work(db, id, status)
+        })?;
+        self.emit_files();
+        Ok(json!({ "ok": true }))
+    }
+
+    fn log_print_event(&self, args: &Value) -> Result<Value, String> {
+        let id = args.get("id").and_then(|v| v.as_i64()).ok_or("id is required.")?;
+        let outcome = args
+            .get("outcome")
+            .and_then(|v| v.as_str())
+            .ok_or("outcome is required.")?
+            .to_string();
+        let printed_at = args
+            .get("printed_at")
+            .and_then(|v| v.as_i64())
+            .unwrap_or_else(mcp_now);
+        let quantity = args.get("quantity").and_then(|v| v.as_i64()).unwrap_or(1);
+        let notes = args.get("notes").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let material = args.get("material").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let printer = args.get("printer").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let duration_secs = args.get("duration_secs").and_then(|v| v.as_i64());
+        let event_id = self.with_db(|db| {
+            db.library_root()?;
+            crate::log_print_event_work(
+                db,
+                id,
+                printed_at,
+                outcome,
+                quantity,
+                notes,
+                material,
+                printer,
+                duration_secs,
+            )
+        })?;
+        self.emit_files();
+        Ok(json!({ "id": event_id }))
+    }
+
+    fn list_print_events(&self, args: &Value) -> Result<Value, String> {
+        let id = args.get("id").and_then(|v| v.as_i64()).ok_or("id is required.")?;
+        let events = self.with_db(|db| {
+            db.library_root()?;
+            crate::list_print_events_work(db, id)
+        })?;
+        Ok(json!({ "events": events }))
+    }
 }
 
 fn tool_def(name: &str, description: &str, schema: Value) -> Value {
@@ -229,6 +302,7 @@ fn search_files_schema() -> Value {
             "tag_ids": { "type": "array", "items": { "type": "integer" } },
             "exts": { "type": "array", "items": { "type": "string" } },
             "untagged_only": { "type": "boolean" },
+            "print_filter": { "type": "string" },
             "limit": { "type": "integer" },
             "offset": { "type": "integer" },
         }
@@ -305,5 +379,53 @@ fn file_to_json(row: &FileRow) -> Value {
         "notes": row.notes,
         "tags": row.tags,
         "thumbStatus": row.thumb_status,
+        "printStatus": row.print_status,
+        "printCount": row.print_count,
+        "lastPrintedAt": row.last_printed_at,
+    })
+}
+
+pub(super) fn mcp_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn set_print_status_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+            "id": { "type": "integer" },
+            "status": { "type": "string" },
+        }
+    })
+}
+
+fn log_print_event_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["id", "outcome"],
+        "properties": {
+            "id": { "type": "integer" },
+            "outcome": { "type": "string" },
+            "printed_at": { "type": "integer" },
+            "quantity": { "type": "integer" },
+            "notes": { "type": "string" },
+            "material": { "type": "string" },
+            "printer": { "type": "string" },
+            "duration_secs": { "type": "integer" },
+        }
+    })
+}
+
+fn list_print_events_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+            "id": { "type": "integer" },
+        }
     })
 }

@@ -68,7 +68,7 @@ fn default_print_filter() -> String {
     "all".into()
 }
 
-fn parse_print_filter(raw: &str) -> Result<db::PrintFilter, String> {
+pub(crate) fn parse_print_filter(raw: &str) -> Result<db::PrintFilter, String> {
     let value = raw.trim().to_ascii_lowercase();
     if value.is_empty() || value == "all" {
         return Ok(db::PrintFilter::All);
