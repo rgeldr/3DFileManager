@@ -97,6 +97,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
   const setTagColorOpen = vi.fn();
   const setExternalProgramsOpen = vi.fn();
   const setMcpOpen = vi.fn();
+  const setPrintersOpen = vi.fn();
   const refreshLists = vi.fn(async () => undefined);
   const runDiskOp = vi.fn(async () => undefined);
   const runImport = vi.fn(async () => undefined);
@@ -115,6 +116,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
       openTagColors: () => undefined,
       openExternalPrograms: () => undefined,
       openMcpServer: () => undefined,
+      openPrinters: () => undefined,
       setDownloadsFolder: () => undefined,
       openNewWindow: () => undefined,
     },
@@ -176,6 +178,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
     setTagColorOpen,
     setExternalProgramsOpen,
     setMcpOpen,
+    setPrintersOpen,
     applyDownloadsFolder: vi.fn(async () => undefined),
     libraryBusy: { current: false },
     setBusy: vi.fn(),
@@ -211,12 +214,16 @@ describe("useSessionEffects", () => {
       state.actions.current.setTheme("light");
       state.actions.current.showAbout();
       state.actions.current.openExternalPrograms();
+      state.actions.current.openMcpServer();
+      state.actions.current.openPrinters();
     });
     expect(state.setTheme).toHaveBeenCalledWith("light");
     expect(setThemeApi).toHaveBeenCalledWith("light");
     expect(state.setAboutOpen).toHaveBeenCalledWith(true);
     expect(state.setAboutVersion).toHaveBeenCalledWith(null);
     expect(state.setExternalProgramsOpen).toHaveBeenCalledWith(true);
+    expect(state.setMcpOpen).toHaveBeenCalledWith(true);
+    expect(state.setPrintersOpen).toHaveBeenCalledWith(true);
   });
 
   it("marks ready after a bootstrap error", async () => {

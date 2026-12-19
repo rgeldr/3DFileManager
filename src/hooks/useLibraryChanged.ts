@@ -44,7 +44,7 @@ export function useLibraryChanged(s: {
     nextSort?: LibrarySort,
     mode?: "passive",
   ) => Promise<void>;
-  refreshDownloads: () => Promise<void>;
+  refreshDownloads: () => Promise<import("../types").ListDownloadsResult>;
   setThumbNonce: React.Dispatch<React.SetStateAction<number>>;
   showToast: (message: string) => void;
 }) {

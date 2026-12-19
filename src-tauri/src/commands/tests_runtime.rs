@@ -79,3 +79,41 @@
         request_disk_cancel(&cancel);
         assert!(cancel.load(Ordering::SeqCst));
     }
+
+    #[test]
+    fn windows_msvc_links_common_controls_manifest_into_lib_tests() {
+        // tauri-build embeds the Common Controls v6 manifest in bins only.
+        // cargo rejects rustc-link-arg-tests when the package has no integration
+        // test target, so the MSVC lib unit-test exe needs the manifest via
+        // rustc-link-arg. Without it, TaskDialogIndirect fails process startup.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let build = std::fs::read_to_string(root.join("build.rs")).unwrap();
+        assert!(
+            build.contains("windows-msvc"),
+            "MSVC cargo test needs the Common Controls v6 manifest on the lib test binary"
+        );
+        assert!(
+            build.contains("new_without_app_manifest"),
+            "MSVC bins already get a manifest from tauri-build; a second linker manifest fails the debug app link"
+        );
+        assert!(
+            build.contains("rustc-link-arg=/MANIFESTINPUT:"),
+            "lib unit tests only receive rustc-link-arg, not rustc-link-arg-tests"
+        );
+        let manifest = std::fs::read_to_string(root.join("windows/controls.manifest.xml")).unwrap();
+        assert!(manifest.contains("Microsoft.Windows.Common-Controls"));
+        assert!(manifest.contains("6.0.0.0"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_lib_test_exe_embeds_common_controls_v6_manifest() {
+        let exe = std::env::current_exe().unwrap();
+        let bytes = std::fs::read(&exe).unwrap();
+        let needle = b"Microsoft.Windows.Common-Controls";
+        assert!(
+            bytes.windows(needle.len()).any(|window| window == needle),
+            "{} must embed the Common Controls v6 manifest",
+            exe.display()
+        );
+    }

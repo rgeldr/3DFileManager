@@ -12,4 +12,5 @@ Installers are on [GitHub Releases](https://github.com/rgeldr/3DFileManager/rele
 - [Searching and Filtering](https://github.com/rgeldr/3DFileManager/wiki/Searching-and-Filtering)
 - [Preview and Details](https://github.com/rgeldr/3DFileManager/wiki/Preview-and-Details)
 - [Library Maintenance](https://github.com/rgeldr/3DFileManager/wiki/Library-Maintenance)
+- [Printers](https://github.com/rgeldr/3DFileManager/wiki/Printers)
 - [Updating](https://github.com/rgeldr/3DFileManager/wiki/Updating)

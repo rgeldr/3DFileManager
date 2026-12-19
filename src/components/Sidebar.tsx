@@ -6,6 +6,8 @@ import { FolderContextMenu, folderMenuWithDeleteStats, type FolderMenuState } fr
 import { FolderIcon } from "./FileGridRows";
 import { PinIcon } from "./Inspector";
 import { pointerPastSlop } from "../lib/dragOut";
+import { PrinterStatusList } from "./PrinterStatusList";
+import type { PrinterStatusRow } from "../lib/printerStatus";
 
 const ROOT_KEY = FOLDER_ROOT_DROP_ID;
 export const DOWNLOADS_KEY = "downloads";
@@ -37,6 +39,9 @@ export function Sidebar({
   onMoveFolder,
   pinned,
   onPinnedChange,
+  printerRows = [],
+  selectedPrinterId = null,
+  onSelectPrinter,
 }: {
   folders: FolderRow[];
   libraryName: string;
@@ -58,6 +63,9 @@ export function Sidebar({
   onMoveFolder: (id: number, parentId: number | null) => void;
   pinned: boolean;
   onPinnedChange: (pinned: boolean) => void;
+  printerRows?: PrinterStatusRow[];
+  selectedPrinterId?: string | null;
+  onSelectPrinter?: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT_KEY]));
   const [contextMenu, setContextMenu] = useState<FolderMenuState | null>(null);
@@ -409,6 +417,11 @@ export function Sidebar({
           </span>
         </div>
         {expanded.has(ROOT_KEY) ? renderLevel(null, 1, ROOT_KEY) : null}
+        <PrinterStatusList
+          rows={printerRows}
+          selectedId={selectedPrinterId}
+          onSelect={(id) => onSelectPrinter?.(id)}
+        />
       </div>
       <FolderContextMenu
         menu={contextMenu}

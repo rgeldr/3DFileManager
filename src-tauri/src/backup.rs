@@ -16,6 +16,7 @@ const LIBRARY_DIR_NAME: &str = "library";
 const MANIFEST_NAME: &str = "manifest.json";
 const DB_NAME: &str = "library.db";
 const SETTINGS_NAME: &str = "settings.json";
+const PRINTERS_NAME: &str = crate::printers::PRINTERS_FILE_NAME;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +102,14 @@ pub fn export_library<F: FnMut(DiskProgress)>(
         err
     })?;
     debug_assert_eq!(settings_dest, settings::settings_path(&dest));
+
+    let printers_src = db.data_dir.join(PRINTERS_NAME);
+    if printers_src.is_file() {
+        fs::copy(&printers_src, dest.join(PRINTERS_NAME)).map_err(|err| {
+            cleanup(&dest);
+            err.to_string()
+        })?;
+    }
 
     let manifest = BackupManifest::new();
     let manifest_text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
@@ -201,6 +210,11 @@ pub fn restore_library<F: FnMut(DiskProgress)>(
         let _ = fs::remove_dir_all(&library_dest);
         let _ = fs::create_dir_all(&library_dest);
         return Err(err);
+    }
+
+    let printers_src = backup_dir.join(PRINTERS_NAME);
+    if printers_src.is_file() {
+        fs::copy(&printers_src, data_dir.join(PRINTERS_NAME)).map_err(|e| e.to_string())?;
     }
 
     if let Err(err) = db.clear_thumbs() {
@@ -311,6 +325,11 @@ mod tests {
         fs::create_dir_all(data.join("thumbs")).unwrap();
         fs::write(data.join("thumbs").join("deadbeef.png"), b"png").unwrap();
         fs::write(data.join("debug.log"), b"log").unwrap();
+        fs::write(
+            data.join(PRINTERS_NAME),
+            r#"{"version":1,"printers":[{"id":"p1","name":"A1","kind":"bambuLan","host":"10.0.0.1","mqttPort":8883,"ftpsPort":990,"moonrakerPort":7125,"serial":"ABC","certFingerprint":"","enabled":true,"profileNotes":""}]}"#,
+        )
+        .unwrap();
         (base, db, library)
     }
 
@@ -331,6 +350,10 @@ mod tests {
         );
         assert!(!dest.join("thumbs").exists());
         assert!(!dest.join("debug.log").exists());
+        let printers = fs::read_to_string(dest.join(PRINTERS_NAME)).unwrap();
+        assert!(printers.contains("bambuLan"));
+        assert!(!printers.to_lowercase().contains("password"));
+        assert!(!printers.to_lowercase().contains("accesscode"));
         let settings = settings::load(&dest);
         assert!(settings.library_root.is_none());
         assert_eq!(settings.theme, "light");
@@ -385,6 +408,7 @@ mod tests {
             b"solid a"
         );
         assert!(restore_data.join(DB_NAME).is_file());
+        assert!(restore_data.join(PRINTERS_NAME).is_file());
         assert!(!restore_data.join("thumbs").join("deadbeef.png").exists());
         drop(db);
         let _ = fs::remove_dir_all(base);

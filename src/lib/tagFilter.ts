@@ -132,6 +132,81 @@ export function libraryListScope(input: {
   return { folder: "all", folderId: null, creator: input.creator };
 }
 
+/** Tokenize like `fts_match` in `src-tauri/src/db/rows.rs` (alphanumeric parts only). */
+export function searchQueryTokens(query: string): string[] {
+  const tokens: string[] = [];
+  for (const raw of query.split(/\s+/)) {
+    const token = raw.replace(/[^\p{L}\p{N}]/gu, "");
+    if (token) tokens.push(token);
+  }
+  return tokens;
+}
+
+export function folderNameMatchesTokens(name: string, tokens: string[]): boolean {
+  if (tokens.length === 0) return false;
+  const lower = name.toLowerCase();
+  for (const token of tokens) {
+    const needle = token.toLowerCase();
+    let matched = false;
+    for (let index = 0; index < lower.length; index += 1) {
+      const atWordStart = index === 0 || !/[\p{L}\p{N}]/u.test(lower[index - 1] ?? "");
+      if (atWordStart && lower.startsWith(needle, index)) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
+export function folderInSearchScope(
+  folders: FolderRow[],
+  folderId: number,
+  browse: Browse,
+  scope: SearchScope,
+): boolean {
+  if (scope === "library" || browse.type === "root") return true;
+  if (browse.type !== "folder") return true;
+  if (folderId === browse.id) return false;
+  let current: number | null = folderId;
+  while (current != null) {
+    if (current === browse.id) return true;
+    const row = folders.find((folder) => folder.id === current);
+    if (!row) return false;
+    current = row.parentId;
+  }
+  return false;
+}
+
+export function gridFolderRows(input: {
+  folders: FolderRow[];
+  browse: Browse;
+  query: string;
+  creator: string;
+  selectedTagCount: number;
+  selectedTypeCount: number;
+  scope: SearchScope;
+  printFilter?: string;
+}): FolderRow[] {
+  if (input.browse.type === "downloads") return [];
+  const tokens = searchQueryTokens(input.query);
+  if (tokens.length === 0) {
+    return centerSubfolders(input);
+  }
+  const printActive = Boolean(input.printFilter && input.printFilter !== "all");
+  if (input.creator !== "" || input.selectedTagCount > 0 || input.selectedTypeCount > 0 || printActive) {
+    return [];
+  }
+  return input.folders
+    .filter(
+      (folder) =>
+        folderNameMatchesTokens(folder.name, tokens) &&
+        folderInSearchScope(input.folders, folder.id, input.browse, input.scope),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+
 export function centerSubfolders(input: {
   folders: FolderRow[];
   browse: Browse;
