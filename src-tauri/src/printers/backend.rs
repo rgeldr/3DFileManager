@@ -23,3 +23,20 @@ pub trait PrinterBackend: Send {
     /// Reachability plus protocol-specific handshake when implemented.
     fn test_connection(&self, secret: Option<&str>) -> Result<String, String>;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn printer_backend_kind_maps_from_printer_kind() {
+        assert_eq!(
+            PrinterBackendKind::from(PrinterKind::BambuLan),
+            PrinterBackendKind::BambuLan
+        );
+        assert_eq!(
+            PrinterBackendKind::from(PrinterKind::Moonraker),
+            PrinterBackendKind::Moonraker
+        );
+    }
+}

@@ -144,6 +144,15 @@ fn secret_work_rejects_empty_printer_id() {
     assert!(clear_printer_secret_work(&secrets, "").is_err());
 }
 
+#[test]
+fn printer_connection_result_serializes_message() {
+    let result = PrinterConnectionResult {
+        message: "Reached 127.0.0.1:7125.".into(),
+    };
+    let value = serde_json::to_value(&result).unwrap();
+    assert_eq!(value["message"], "Reached 127.0.0.1:7125.");
+}
+
 #[cfg(not(windows))]
 #[test]
 fn os_secret_store_is_unavailable_off_windows() {
