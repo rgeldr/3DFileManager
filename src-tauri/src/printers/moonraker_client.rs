@@ -91,12 +91,13 @@ async fn ws_session(
     let mut cache = Map::new();
     let mut revision = 0u64;
     while !cancel.load(Ordering::SeqCst) {
-        let next = tokio::time::timeout(Duration::from_secs(30), ws.next()).await;
+        let next = tokio::time::timeout(Duration::from_secs(1), ws.next()).await;
         let frame = match next {
             Ok(Some(Ok(frame))) => frame,
             Ok(Some(Err(err))) => return Err(redact_secret(&err.to_string(), api_key)),
             Ok(None) => return Err("Moonraker WebSocket closed.".into()),
-            Err(_) => return Err("Moonraker WebSocket timed out.".into()),
+            // Idle printers may send no status frames; keep the socket and re-check cancel.
+            Err(_) => continue,
         };
         let text = match frame {
             Message::Text(text) => text.to_string(),
@@ -143,7 +144,14 @@ pub async fn run_moonraker_monitor(
     let mut backoff = 1u64;
     while !cancel.load(Ordering::SeqCst) {
         let key = api_key.as_deref();
-        match ws_session(&printer, key, &cancel, &on_snapshot).await {
+        let saw_update = Arc::new(AtomicBool::new(false));
+        let saw_update_flag = saw_update.clone();
+        match ws_session(&printer, key, &cancel, |snapshot| {
+            saw_update_flag.store(true, Ordering::SeqCst);
+            on_snapshot(snapshot);
+        })
+        .await
+        {
             Ok(()) => break,
             Err(_) => {
                 on_snapshot(PrinterSnapshot::offline(
@@ -153,6 +161,9 @@ pub async fn run_moonraker_monitor(
                         .map(|d| d.as_secs() as i64)
                         .unwrap_or(0),
                 ));
+                if saw_update.load(Ordering::SeqCst) {
+                    backoff = 1;
+                }
                 tokio::time::sleep(Duration::from_secs(backoff)).await;
                 backoff = next_backoff_secs(backoff);
             }

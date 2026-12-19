@@ -52,15 +52,30 @@ fn as_str(value: Option<&Value>) -> Option<String> {
     value.and_then(|v| v.as_str()).map(|s| s.to_string()).filter(|s| !s.is_empty())
 }
 
-/// Prefer M73 `display_status.progress` (0–1). Fall back to file-byte `virtual_sdcard.progress`.
+fn as_percent(progress: f64) -> f64 {
+    (progress * 100.0).clamp(0.0, 100.0)
+}
+
+fn progress_close(left: f64, right: f64) -> bool {
+    (left - right).abs() <= 1e-6
+}
+
+/// Prefer M73 `display_status.progress` (0–1) when it differs from file-byte progress.
+/// Klipper copies `virtual_sdcard.progress` into `display_status` when M73 is absent.
 pub fn progress_from_objects(objects: &Map<String, Value>) -> (Option<f64>, bool) {
-    if let Some(progress) = as_f64(objects.get("display_status").and_then(|v| v.get("progress"))) {
-        return (Some((progress * 100.0).clamp(0.0, 100.0)), true);
+    let display = as_f64(objects.get("display_status").and_then(|v| v.get("progress")));
+    let sdcard = as_f64(objects.get("virtual_sdcard").and_then(|v| v.get("progress")));
+    match (display, sdcard) {
+        (Some(display), Some(sdcard)) if display <= 0.0 && sdcard > 0.0 => {
+            (Some(as_percent(sdcard)), false)
+        }
+        (Some(display), Some(sdcard)) if !progress_close(display, sdcard) => {
+            (Some(as_percent(display)), true)
+        }
+        (_, Some(sdcard)) => (Some(as_percent(sdcard)), false),
+        (Some(display), None) => (Some(as_percent(display)), true),
+        (None, None) => (None, false),
     }
-    if let Some(progress) = as_f64(objects.get("virtual_sdcard").and_then(|v| v.get("progress"))) {
-        return (Some((progress * 100.0).clamp(0.0, 100.0)), false);
-    }
-    (None, false)
 }
 
 pub fn remaining_sec(m73: bool, progress_percent: Option<f64>, elapsed_sec: Option<f64>) -> Option<i64> {
@@ -232,6 +247,34 @@ mod tests {
         assert_eq!(snap.progress_percent, Some(90.0));
         assert_eq!(snap.remaining_sec, None);
         assert_eq!(snap.elapsed_sec, Some(100));
+    }
+
+    #[test]
+    fn matching_display_and_sdcard_progress_is_file_byte_not_m73() {
+        let mut objects = subscribe_fixture();
+        objects.insert(
+            "display_status".into(),
+            serde_json::json!({ "progress": 0.9, "message": null }),
+        );
+        let (percent, m73) = progress_from_objects(&objects);
+        assert_eq!(percent, Some(90.0));
+        assert!(!m73);
+        let snap = snapshot_from_objects("m1", &objects, ConnectionState::Online, 1, 10);
+        assert_eq!(snap.remaining_sec, None);
+    }
+
+    #[test]
+    fn zero_display_progress_with_sdcard_progress_uses_file_bytes() {
+        let mut objects = subscribe_fixture();
+        objects.insert(
+            "display_status".into(),
+            serde_json::json!({ "progress": 0.0, "message": null }),
+        );
+        let (percent, m73) = progress_from_objects(&objects);
+        assert_eq!(percent, Some(90.0));
+        assert!(!m73);
+        let snap = snapshot_from_objects("m1", &objects, ConnectionState::Online, 1, 10);
+        assert_eq!(snap.remaining_sec, None);
     }
 
     #[test]

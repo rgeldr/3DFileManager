@@ -143,6 +143,7 @@ async fn set_printers(
 
 #[tauri::command]
 async fn set_printer_secret(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     printer_id: String,
     secret: String,
@@ -152,18 +153,27 @@ async fn set_printer_secret(
         set_printer_secret_work(&secrets, &printer_id, &secret)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    state
+        .printer_manager
+        .restart(app, data_dir(), state.printer_secrets.clone());
+    Ok(())
 }
 
 #[tauri::command]
 async fn clear_printer_secret(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     printer_id: String,
 ) -> Result<(), String> {
     let secrets = state.printer_secrets.clone();
     tauri::async_runtime::spawn_blocking(move || clear_printer_secret_work(&secrets, &printer_id))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    state
+        .printer_manager
+        .restart(app, data_dir(), state.printer_secrets.clone());
+    Ok(())
 }
 
 #[tauri::command]
