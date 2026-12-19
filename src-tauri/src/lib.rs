@@ -17,6 +17,7 @@ mod rescan;
 mod settings;
 mod mcp;
 mod downloads;
+mod printers;
 mod updater_version;
 
 use std::fs::{self, OpenOptions};
@@ -44,6 +45,7 @@ include!("commands/open.rs");
 include!("commands/downloads.rs");
 include!("commands/mcp.rs");
 include!("commands/windows.rs");
+include!("commands/printers.rs");
 
 pub fn run() {
     let mut builder = tauri::Builder::default()
@@ -81,6 +83,10 @@ pub fn run() {
             allow_asset_scope(app.handle(), &dir.join("thumbs"));
             let db_arc = Arc::new(Mutex::new(db));
             let mcp = Arc::new(crate::mcp::McpController::new(db_arc.clone()));
+            let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
+                crate::printers::OsSecretStore::new(),
+            ));
+            let printer_manager = Arc::new(crate::printers::PrinterManager::new());
             let state = AppState {
                 db: db_arc,
                 mcp,
@@ -90,6 +96,8 @@ pub fn run() {
                 disk_running: AtomicBool::new(false),
                 last_recycle_paths: Mutex::new(Vec::new()),
                 last_recycle_roots: Mutex::new(Vec::new()),
+                printer_secrets: printer_secrets.clone(),
+                printer_manager: printer_manager.clone(),
             };
             hash_pass::spawn_hash_pass_if_needed(app.handle().clone(), state.db.clone());
             let boot_settings = {
@@ -98,6 +106,11 @@ pub fn run() {
             };
             app.manage(state);
             sync_mcp_on_boot(app.handle(), &boot_settings);
+            printer_manager.restart(
+                app.handle().clone(),
+                dir.clone(),
+                printer_secrets,
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -165,6 +178,7 @@ pub fn run() {
             reveal_file,
             reveal_folder,
             reveal_path,
+            recycle_download_paths,
             set_downloads_folder,
             list_downloads,
             text_preview,
@@ -172,7 +186,13 @@ pub fn run() {
             open_new_window,
             get_mcp_status,
             set_mcp_enabled,
-            set_mcp_port
+            set_mcp_port,
+            list_printers,
+            set_printers,
+            set_printer_secret,
+            clear_printer_secret,
+            test_printer_connection,
+            printer_snapshots
         ])
         .build(tauri::generate_context!())
         .expect("error while running 3D File Library")
@@ -197,4 +217,5 @@ mod tests {
     include!("commands/tests_settings.rs");
     include!("commands/tests_import_cmd.rs");
     include!("commands/tests_mcp.rs");
+    include!("commands/tests_printers.rs");
 }

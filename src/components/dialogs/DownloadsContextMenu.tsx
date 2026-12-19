@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { LibraryModel } from "../../hooks/useLibrary";
 import { api } from "../../api";
+import { runDownloadsRecycle } from "../../lib/downloadsDelete";
 
 export function DownloadsContextMenu({
   app,
@@ -11,7 +12,13 @@ export function DownloadsContextMenu({
   menu: { x: number; y: number; path: string; selection: string[] } | null;
   onClose: () => void;
 }) {
-  const { setError, openAddToLibrary } = app;
+  const {
+    setError,
+    openAddToLibrary,
+    runDiskOp,
+    refreshDownloads,
+    setDownloadsSelected,
+  } = app;
   useEffect(() => {
     if (!menu) return;
     const close = () => onClose();
@@ -57,6 +64,22 @@ export function DownloadsContextMenu({
         }}
       >
         Show in Explorer
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          runDownloadsRecycle({
+            paths: menu.selection,
+            runDiskOp,
+            refreshDownloads,
+            setDownloadsSelected,
+            setError,
+          });
+        }}
+      >
+        Delete
       </button>
     </div>
   );

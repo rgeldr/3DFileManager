@@ -56,6 +56,10 @@ vi.mock("./hooks/useThumbQueueCount", () => ({
   useThumbQueueCount: () => thumbQueueCount(),
 }));
 
+vi.mock("./hooks/usePrinterStatus", () => ({
+  usePrinterStatus: () => ({ rows: [] }),
+}));
+
 vi.mock("./components/MenuBar", () => ({
   MenuBar: () => null,
 }));
@@ -173,6 +177,7 @@ vi.mock("./components/dialogs", () => ({
   AboutDialog: () => null,
   ExternalProgramsDialog: () => null,
   McpServerDialog: () => null,
+  PrintersDialog: () => null,
   TagColorDialog: () => null,
   CreatorDialog: () => null,
   DeleteFolderDialog: () => null,
@@ -398,7 +403,7 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}
@@ -450,7 +455,7 @@ describe("AppShell", () => {
       setDownloadsSelected: () => undefined,
       downloadsMenu: null,
       setDownloadsMenu: () => undefined,
-      refreshDownloads: async () => undefined,
+      refreshDownloads: async () => ({ status: "unset" as const }),
       applyDownloadsFolder: async () => undefined,
       selectedDownloadRow: {
         name: "boat.stl",
@@ -848,7 +853,7 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}
@@ -936,13 +941,31 @@ describe("AppShell", () => {
           setDownloadsSelected: () => undefined,
           downloadsMenu: null,
           setDownloadsMenu: () => undefined,
-          refreshDownloads: async () => undefined,
+          refreshDownloads: async () => ({ status: "unset" as const }),
           applyDownloadsFolder: async () => undefined,
           selectedDownloadRow: null,
         })}
       />,
     );
     expect(screen.getByText("1 file")).toBeTruthy();
+  });
+
+  it("clears the search query when opening a folder from search results", () => {
+    const setQuery = vi.fn();
+    const setBrowse = vi.fn();
+    render(
+      <AppShell
+        app={libraryModel({
+          settings: { ...baseSettings, libraryRoot: "/library" },
+          query: "MTG",
+          setQuery,
+          setBrowse,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "fg-folder" }));
+    expect(setQuery).toHaveBeenCalledWith("");
+    expect(setBrowse).toHaveBeenCalledWith({ type: "folder", id: 2 });
   });
 });
 
