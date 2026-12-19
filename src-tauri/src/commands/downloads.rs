@@ -10,15 +10,40 @@ pub(crate) fn set_downloads_folder_work(
 }
 
 pub(crate) fn reveal_download_path_work(db: &AppDb, path: &str) -> Result<std::path::PathBuf, String> {
-    reveal_download_in_folder(db, path)
+    crate::downloads::reveal_download_in_folder(db, path)
 }
 
-pub(crate) fn reveal_download_in_folder(db: &AppDb, path: &str) -> Result<std::path::PathBuf, String> {
-    let saved = db
-        .settings()
-        .downloads_folder
-        .ok_or_else(|| "Choose a Downloads folder first.".to_string())?;
-    crate::downloads::allowed_reveal_target(std::path::Path::new(&saved), std::path::Path::new(path))
+pub(crate) fn recycle_download_paths_work(
+    db: &AppDb,
+    paths: &[String],
+    cancel: &std::sync::atomic::AtomicBool,
+    progress: impl FnMut(crate::relocate::DiskProgress),
+) -> Result<RecycleOutcome, String> {
+    let (failed, cancelled) =
+        crate::downloads::recycle_download_paths_in_saved_folder(db, paths, cancel, progress)?;
+    Ok(RecycleOutcome { failed, cancelled })
+}
+
+#[tauri::command]
+async fn recycle_download_paths(
+    app: AppHandle,
+    window: WebviewWindow,
+    paths: Vec<String>,
+) -> Result<RecycleOutcome, String> {
+    let source = window.label().to_string();
+    let _timer = CommandTimer::start("recycle_download_paths");
+    let _guard = acquire_disk(&app)?;
+    let cancel = app.state::<AppState>().disk_cancel.clone();
+    let handle = app.clone();
+    let db = app.state::<AppState>().db.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let db = db.lock().map_err(|e| e.to_string())?;
+        recycle_download_paths_work(&db, &paths, &cancel, |progress| emit_disk(&handle, &progress))
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+    emit_library_changed(&app, LibraryChangeKind::Files, &source);
+    Ok(result)
 }
 
 #[tauri::command]

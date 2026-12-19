@@ -99,7 +99,7 @@ describe("useLibraryChanged", () => {
         setTagCounts: vi.fn(),
         setTypeCounts: vi.fn(),
         refreshLists,
-        refreshDownloads: vi.fn(async () => undefined),
+        refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
         setThumbNonce: vi.fn(),
         showToast,
       }),
@@ -143,7 +143,7 @@ describe("useLibraryChanged", () => {
       externalPrograms: [],
       downloadsFolder: null,
     });
-    const refreshDownloads = vi.fn(async () => undefined);
+    const refreshDownloads = vi.fn(async () => ({ status: "unset" as const }));
     const setSettings = vi.fn();
     let handler: ((event: { payload: { kind: string; sourceWindow: string } }) => void) | null = null;
     listen.mockImplementation(async (...args: unknown[]) => {
@@ -248,7 +248,7 @@ describe("useLibraryChanged", () => {
         setTagCounts: vi.fn(),
         setTypeCounts: vi.fn(),
         refreshLists,
-        refreshDownloads: vi.fn(async () => undefined),
+        refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
         setThumbNonce: vi.fn(),
         showToast: vi.fn(),
       }),
@@ -304,7 +304,7 @@ describe("useLibraryChanged", () => {
         setTagCounts: vi.fn(),
         setTypeCounts: vi.fn(),
         refreshLists,
-        refreshDownloads: vi.fn(async () => undefined),
+        refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
         setThumbNonce: vi.fn(),
         showToast: vi.fn(),
       }),

@@ -49,7 +49,7 @@ import {
 } from "./lib/appFolderHandlers";
 import { attachPaneSplitPointer } from "./lib/paneSplitPointer";
 import { INSPECTOR_RAIL_WIDTH } from "./lib/paneWidths";
-import { centerSubfolders, gridEmptyMessage, LIBRARY_SEARCH_LIMIT, nextSort, sortFromDropdown, truncatedSearchMessage } from "./lib/tagFilter";
+import { gridEmptyMessage, gridFolderRows, LIBRARY_SEARCH_LIMIT, nextSort, searchQueryTokens, sortFromDropdown, truncatedSearchMessage } from "./lib/tagFilter";
 import type { SortField, ViewMode } from "./types";
 
 export function App() {
@@ -155,13 +155,14 @@ export function AppShell({ app }: { app: LibraryModel }) {
   const [gridBackgroundMenu, setGridBackgroundMenu] = useState<GridBackgroundMenuState | null>(null);
   const gridFolderMenuToken = useRef(0);
   const thumbQueue = useThumbQueueCount(ready && Boolean(settings?.libraryRoot));
-  const subfolders = centerSubfolders({
+  const subfolders = gridFolderRows({
     folders,
     browse,
     query,
     creator,
     selectedTagCount: selectedTagIds.length,
     selectedTypeCount: selectedTypeIds.length,
+    scope: settings?.searchScope ?? "library",
   });
   const creatorSelectOptionsList = creatorSelectOptions(creatorOptions, creator);
   const onPanePointerDown = (which: "sidebar" | "inspector") => (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -506,6 +507,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
                 void api.openInDefaultApp(file.id).catch((err) => setError(String(err)));
               }}
               onOpenFolder={(id) => {
+                if (searchQueryTokens(query).length > 0) setQuery("");
                 setBrowse({ type: "folder", id });
                 setSelected([]);
               }}

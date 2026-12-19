@@ -4,7 +4,7 @@ The toolbar narrows the file list in the library. File counts in the File Types 
 
 ## Search
 
-Type in **Search**. Each word matches the start of a word in the sort name, original file name, creator, notes, or tags. Press Escape while the search box is focused to clear the text.
+Type in **Search**. Each word matches the start of a word in the sort name, original file name, creator, notes, or tags. Matching **folders** (by folder name) are listed above matching files. Double-click a folder result to open it; the search clears so you see that folder's contents. While a tag, creator, or file-type filter is active, folder rows stay hidden and only files are listed. Press Escape while the search box is focused to clear the text.
 
 **Current folder** limits the list to the folder open in the tree. **Entire library** searches every folder. The choice is saved.
 
