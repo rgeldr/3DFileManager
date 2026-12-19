@@ -110,6 +110,15 @@ impl PrintersStore {
         let text = serde_json::to_string_pretty(&on_disk).map_err(|e| e.to_string())?;
         fs::write(&self.path, text).map_err(|e| e.to_string())
     }
+
+    pub fn save_cert_fingerprint(&self, printer_id: &str, fingerprint: &str) -> Result<(), String> {
+        let mut doc = self.load()?;
+        let Some(printer) = doc.printers.iter_mut().find(|row| row.id == printer_id) else {
+            return Err("That printer is not in the list.".into());
+        };
+        printer.cert_fingerprint = fingerprint.trim().to_string();
+        self.save(&doc)
+    }
 }
 
 pub fn validate_document(doc: &PrintersDocument) -> Result<(), String> {
@@ -262,6 +271,37 @@ mod tests {
             let _ = listener.accept();
         });
         probe_tcp("127.0.0.1", port).unwrap();
+    }
+
+    #[test]
+    fn save_cert_fingerprint_updates_only_that_printer() {
+        let dir = scratch("pin");
+        let store = PrintersStore::new(&dir);
+        store
+            .save(&PrintersDocument {
+                version: PRINTERS_FILE_VERSION,
+                printers: vec![PrinterConfig {
+                    id: "b1".into(),
+                    name: "A1".into(),
+                    kind: PrinterKind::BambuLan,
+                    host: "10.0.0.8".into(),
+                    mqtt_port: 8883,
+                    ftps_port: 990,
+                    moonraker_port: 7125,
+                    serial: "01ABCDEF".into(),
+                    cert_fingerprint: String::new(),
+                    enabled: true,
+                    profile_notes: String::new(),
+                }],
+            })
+            .unwrap();
+        store.save_cert_fingerprint("b1", "abcd").unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.printers[0].cert_fingerprint, "abcd");
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.to_lowercase().contains("access"));
+        let err = store.save_cert_fingerprint("missing", "abcd").unwrap_err();
+        assert!(err.contains("not in the list"), "{err}");
     }
 
     #[test]

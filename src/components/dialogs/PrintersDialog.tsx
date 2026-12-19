@@ -120,6 +120,10 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
       await persistList(printers);
       const result = await api.testPrinterConnection(selected.id);
       setToast(result.message);
+      const rows = await api.listPrinters();
+      const configs = mergeList(rows);
+      saved.current = configs;
+      setPrinters(configs);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -197,6 +201,14 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
                           }
                         />
                       </label>
+                      {selected.certFingerprint ? (
+                        <p className="muted">Certificate fingerprint: {selected.certFingerprint}</p>
+                      ) : (
+                        <p className="muted">
+                          The printer certificate fingerprint is saved after the first successful MQTT
+                          connection.
+                        </p>
+                      )}
                     </>
                   ) : (
                     <label>

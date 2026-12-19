@@ -205,6 +205,17 @@ async fn test_printer_connection(
         let message = crate::printers::test_moonraker(&printer, secret.as_deref()).await?;
         return Ok(PrinterConnectionResult { message });
     }
+    if printer.kind == PrinterKind::BambuLan {
+        let code = secret.unwrap_or_default();
+        let (message, fingerprint) = crate::printers::test_bambu(&printer, &code).await?;
+        if printer.cert_fingerprint.trim().is_empty() {
+            if let Some(fingerprint) = fingerprint {
+                let store = PrintersStore::new(&data_dir());
+                let _ = store.save_cert_fingerprint(&printer.id, &fingerprint);
+            }
+        }
+        return Ok(PrinterConnectionResult { message });
+    }
     tauri::async_runtime::spawn_blocking(move || {
         test_printer_connection_work(&store, &secrets, &printer_id)
     })

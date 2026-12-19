@@ -1,6 +1,6 @@
 # Printers
 
-Phase 1 adds printer profiles, connection testing, and Moonraker live status. Bambu live status and remote print control land in later updates. Profiles are stored in `%APPDATA%\3D File Library\printers.json`. Access codes and API keys are stored only in **Windows Credential Manager**, not in the library database or backup.
+Phase 1 adds printer profiles, connection testing, and live status for Bambu Lab A1 (LAN MQTT) and Moonraker. Remote print control lands in later updates. Profiles are stored in `%APPDATA%\3D File Library\printers.json`. Access codes and API keys are stored only in **Windows Credential Manager**, not in the library database or backup.
 
 Open **View → Printers…** to add, edit, or remove printers.
 
@@ -27,14 +27,14 @@ Optional for a later release (remote print/upload): after LAN Only Mode is on, e
 5. **MQTT port** — `8883` unless you changed it.
 6. **Access code or API key** — the LAN access code from the printer. Click **Save** or **Test connection**.
 
-**Test connection** in Phase 1 checks that a secret is saved and that TCP port **8883** on the host is reachable. Full MQTT and TLS validation ships with live monitoring.
+**Test connection** opens MQTT TLS on port **8883**, subscribes to `device/<serial>/report`, and sends `pushall`. The first successful connection pins the printer certificate fingerprint in `printers.json`. Live status then appears in the sidebar **Printers** list.
 
 ### Troubleshooting (A1)
 
 | Symptom | What to check |
 | --- | --- |
 | Cannot connect / port closed | LAN Only Mode off, wrong IP, or PC and printer on different subnets |
-| Test passes but no status later (future builds) | Serial typo (wrong case), firewall blocking 8883, or MQTT blocked |
+| Test passes but no live status | Serial typo (wrong case), firewall blocking 8883, or MQTT blocked |
 | Remote start disabled later | Developer Mode off on firmware that enforces Authorization Control |
 
 ## Elegoo Centauri Carbon (custom Klipper + Moonraker)

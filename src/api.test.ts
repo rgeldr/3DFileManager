@@ -129,6 +129,8 @@ describe("api command contract", () => {
       fileId: 1,
       programId: "orca",
     });
+    expect(invokedArgs.find((call) => call.cmd === "printer_snapshots")?.args).toBeUndefined();
+    expect(invokedArgs.find((call) => call.cmd === "list_printers")?.args).toBeUndefined();
   });
 
   it("getSettings and listTags call invoke with their command names and no payload", async () => {

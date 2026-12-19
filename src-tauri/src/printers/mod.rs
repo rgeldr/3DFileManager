@@ -1,4 +1,7 @@
 mod backend;
+pub mod bambu;
+mod bambu_client;
+mod bambu_tls;
 mod lifecycle;
 pub mod moonraker;
 mod moonraker_client;
@@ -7,6 +10,7 @@ mod secret;
 mod snapshot;
 mod store;
 
+pub use bambu_client::test_bambu;
 pub use manager::PrinterManager;
 pub use moonraker_client::{run_moonraker_monitor, test_moonraker};
 

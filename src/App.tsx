@@ -41,6 +41,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { useLibrary, type LibraryModel } from "./hooks/useLibrary";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useThumbQueueCount } from "./hooks/useThumbQueueCount";
+import { usePrinterStatus } from "./hooks/usePrinterStatus";
 import {
   browseFromSidebarKey,
   browseRescanFolderId,
@@ -60,6 +61,8 @@ export function App() {
 
 export function AppShell({ app }: { app: LibraryModel }) {
   const updateCheck = useAppUpdate();
+  const printerStatus = usePrinterStatus();
+  const [selectedPrinterId, setSelectedPrinterId] = useState<string | null>(null);
   const {
     ready,
     settings,
@@ -325,6 +328,9 @@ export function AppShell({ app }: { app: LibraryModel }) {
         onTagFolder={onTagFolder}
         onSetCreator={onSetFolderCreator}
         onMoveFolder={onMoveFolder}
+        printerRows={printerStatus.rows}
+        selectedPrinterId={selectedPrinterId}
+        onSelectPrinter={setSelectedPrinterId}
       />
       {sidebarPinned ? (
         <div
