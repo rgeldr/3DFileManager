@@ -277,7 +277,11 @@ After approval, add a short pointer in `docs/PLAN.md`. Do not rewrite that file 
 
 ---
 
-## 8. Open design decisions (reply **Defaults** to accept all)
+## 8. Design decisions — locked (Jason: **Defaults**, PR #77, 19 Dec 2026)
+
+All fourteen defaults below are **approved** for implementation. No further design churn unless Jason reopens a item.
+
+## 8a. Open design decisions (reference; defaults accepted)
 
 1. **MCP transport** — Streamable HTTP on loopback, or stdio sidecar.  
    **Default:** Streamable HTTP on **`127.0.0.1`**.
