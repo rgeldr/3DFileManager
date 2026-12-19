@@ -77,6 +77,22 @@ describe("file row helpers", () => {
     expect(folderRow.getAttribute("data-folder-id")).toBe("4");
   });
 
+  it("ListRow and DetailsRow show a print badge when the file is in the pipeline", () => {
+    render(
+      <ListRow
+        label="Wolf.stl"
+        selected={false}
+        isFolder={false}
+        dataFileId={9}
+        printStatus="printed"
+        printCount={2}
+      />,
+    );
+    expect(screen.getByText("Printed ×2")).toBeTruthy();
+    render(<DetailsRow file={file({ printStatus: "queued", printCount: 0 })} selected={false} />);
+    expect(screen.getByText("Queued")).toBeTruthy();
+  });
+
   it("DetailsHeader sorts the clicked column", () => {
     const onSort = vi.fn();
     render(

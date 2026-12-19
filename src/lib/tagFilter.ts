@@ -22,9 +22,11 @@ export function browseIsFiltered(input: {
   creator: string;
   selectedTagCount: number;
   selectedTypeCount: number;
+  printFilter?: string;
 }): boolean {
   const queryActive = /[\p{L}\p{N}]/u.test(input.query);
-  return queryActive || input.creator !== "" || input.selectedTagCount > 0 || input.selectedTypeCount > 0;
+  const printActive = Boolean(input.printFilter && input.printFilter !== "all");
+  return queryActive || input.creator !== "" || input.selectedTagCount > 0 || input.selectedTypeCount > 0 || printActive;
 }
 
 export function defaultSortDirection(field: SortField): SortDirection {
@@ -51,6 +53,7 @@ export function libraryRefreshKey(input: {
   tagMatch: string;
   sort: LibrarySort;
   scope: SearchScope;
+  printFilter?: string;
 }): string {
   return JSON.stringify({
     folder: input.browse.type === "folder" ? input.browse.id : input.browse.type,
@@ -61,6 +64,7 @@ export function libraryRefreshKey(input: {
     tagMatch: input.tagMatch,
     sort: input.sort,
     scope: input.scope,
+    printFilter: input.printFilter ?? "all",
   });
 }
 
@@ -103,6 +107,7 @@ export function libraryListScope(input: {
   creator: string;
   selectedTagCount: number;
   selectedTypeCount: number;
+  printFilter?: string;
   scope: SearchScope;
 }): { folder: "all" | "root" | "id" | "subtree" | "downloads"; folderId: number | null; creator: string } {
   if (input.browse.type === "downloads") {
@@ -113,6 +118,7 @@ export function libraryListScope(input: {
     creator: input.creator,
     selectedTagCount: input.selectedTagCount,
     selectedTypeCount: input.selectedTypeCount,
+    printFilter: input.printFilter,
   });
   if (!filtering) {
     if (input.browse.type === "root") {
@@ -133,6 +139,7 @@ export function centerSubfolders(input: {
   creator: string;
   selectedTagCount: number;
   selectedTypeCount: number;
+  printFilter?: string;
 }): FolderRow[] {
   if (input.browse.type === "downloads") {
     return [];
@@ -143,6 +150,7 @@ export function centerSubfolders(input: {
       creator: input.creator,
       selectedTagCount: input.selectedTagCount,
       selectedTypeCount: input.selectedTypeCount,
+      printFilter: input.printFilter,
     })
   ) {
     return [];
@@ -158,9 +166,11 @@ export function gridEmptyMessage(input: {
   selectedTypeCount: number;
   creator: string;
   query: string;
+  printFilter?: string;
 }): string {
   const queryActive = /[\p{L}\p{N}]/u.test(input.query);
-  const other = queryActive || input.creator !== "";
+  const printActive = Boolean(input.printFilter && input.printFilter !== "all");
+  const other = queryActive || input.creator !== "" || printActive;
   if (input.selectedTagCount > 0 && input.selectedTypeCount === 0 && !other) return "No files match the selected tags";
   if (input.selectedTypeCount > 0 && input.selectedTagCount === 0 && !other) return "No files match the selected types";
   if (input.selectedTagCount > 0 || input.selectedTypeCount > 0 || other) return "No files match the current filters";

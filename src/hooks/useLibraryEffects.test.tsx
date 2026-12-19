@@ -152,6 +152,7 @@ describe("useLibraryEffects", () => {
         creator: "",
         selectedTagIds: [],
         selectedTypeIds: [],
+        printFilter: "all",
         tagMatch: "any",
         sort: { field: "name", direction: "asc" },
         setPreviewIconsEnabled: () => undefined,

@@ -165,6 +165,10 @@ vi.mock("./components/TypeFilter", () => ({
   TypeFilter: () => null,
 }));
 
+vi.mock("./components/PrintStatusFilter", () => ({
+  PrintStatusFilter: () => null,
+}));
+
 vi.mock("./components/UpdateBanner", () => ({
   UpdateBanner: () => null,
 }));
@@ -173,6 +177,8 @@ vi.mock("./components/dialogs", () => ({
   AboutDialog: () => null,
   ExternalProgramsDialog: () => null,
   McpServerDialog: () => null,
+  PrintLogDialog: () => null,
+  PrintStatusDialog: () => null,
   TagColorDialog: () => null,
   CreatorDialog: () => null,
   DeleteFolderDialog: () => null,
@@ -248,6 +254,9 @@ function libraryModel(overrides: Record<string, unknown> = {}): LibraryModel {
     setSelectedTagIds: noop,
     selectedTypeIds: [],
     setSelectedTypeIds: noop,
+    printFilter: "all",
+    setPrintFilter: noop,
+    setPrintLogTarget: noop,
     typeCounts: [],
     tagMatch: "any",
     setTagMatch: noop,

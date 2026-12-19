@@ -6,6 +6,8 @@ export { AboutDialog } from "./AboutDialog";
 export { TagColorDialog } from "./TagColorDialog";
 export { ExternalProgramsDialog } from "./ExternalProgramsDialog";
 export { McpServerDialog, buildMcpClipboardText } from "./McpServerDialog";
+export { PrintLogDialog } from "./PrintLogDialog";
+export { PrintStatusDialog } from "./PrintStatusDialog";
 export { DragFailureDialog } from "./DragFailureDialog";
 export { NamePromptDialog } from "./NamePromptDialog";
 export { DeleteFolderDialog } from "./DeleteFolderDialog";

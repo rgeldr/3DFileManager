@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { ThemeProvider } from "../theme/ThemeProvider";
+import { api } from "../api";
 import { Inspector, PinIcon } from "./Inspector";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -14,6 +15,22 @@ vi.mock("../api", () => ({
     textPreview: () => Promise.resolve(""),
     openInDefaultApp: vi.fn(),
     revealFile: vi.fn(),
+    listPrintEvents: vi.fn(async () => [
+      {
+        id: 8,
+        fileId: 3,
+        printedAt: 1,
+        outcome: "printed",
+        quantity: 2,
+        notes: "",
+        material: "PLA",
+        printer: "A1",
+        durationSecs: 90,
+        createdAt: 1,
+      },
+    ]),
+    setPrintStatus: vi.fn(async () => undefined),
+    deletePrintEvent: vi.fn(async () => undefined),
   },
 }));
 
@@ -397,6 +414,38 @@ describe("inspector file actions", () => {
     expect(vi.mocked(api.openInDefaultApp)).toHaveBeenCalledWith(3);
     expect(vi.mocked(api.revealFile)).toHaveBeenCalledWith(3);
     expect(onDelete).toHaveBeenCalledWith(3);
+  });
+});
+
+describe("inspector print lifecycle", () => {
+  it("lists print history and can change status or log a print", async () => {
+    const onLogPrint = vi.fn();
+    const onPrintChanged = vi.fn();
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={file()}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+          onLogPrint={onLogPrint}
+          onPrintChanged={onPrintChanged}
+        />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText(/printed ×2/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Print status"), { target: { value: "queued" } });
+    await vi.waitFor(() => expect(vi.mocked(api.setPrintStatus)).toHaveBeenCalledWith(3, "queued"));
+    fireEvent.click(screen.getByRole("button", { name: "Log print" }));
+    expect(onLogPrint).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete print event" }));
+    await vi.waitFor(() => expect(vi.mocked(api.deletePrintEvent)).toHaveBeenCalledWith(8));
   });
 });
 

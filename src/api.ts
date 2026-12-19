@@ -8,6 +8,7 @@ import type {
   TagColorChoice,
   TagCount,
   TypeCount,
+  PrintEventRow,
   ImportSummary,
   PreparedDrag,
   ProgramSuggestion,
@@ -70,6 +71,7 @@ export const api = {
     sortDirection: string;
     limit?: number;
     offset?: number;
+    printFilter?: string;
   }) => invoke<FileRow[]>("list_files", { args }),
   missingFiles: () => invoke<FileRow[]>("missing_files"),
   removeMissing: () => invoke<void>("remove_missing"),
@@ -103,6 +105,7 @@ export const api = {
     query: string;
     creator: string;
     exts: string[];
+    printFilter?: string;
   }) => invoke<TagCount[]>("list_tag_counts", { args }),
   listTypeCounts: (args: {
     folder: string;
@@ -111,6 +114,7 @@ export const api = {
     creator: string;
     tagIds: number[];
     tagMatch: "any" | "all";
+    printFilter?: string;
   }) => invoke<TypeCount[]>("list_type_counts", { args }),
   importPaths: (paths: string[], folderId: number | null) =>
     invoke<ImportSummary>("import_paths", { paths, folderId }),
@@ -160,4 +164,17 @@ export const api = {
   getMcpStatus: () => invoke<McpStatus>("get_mcp_status"),
   setMcpEnabled: (enabled: boolean) => invoke<McpStatus>("set_mcp_enabled", { enabled }),
   setMcpPort: (port: number) => invoke<McpStatus>("set_mcp_port", { port }),
+  setPrintStatus: (fileId: number, status: string) => invoke<void>("set_print_status", { fileId, status }),
+  logPrintEvent: (args: {
+    fileId: number;
+    printedAt: number;
+    outcome: string;
+    quantity: number;
+    notes: string;
+    material: string;
+    printer: string;
+    durationSecs: number | null;
+  }) => invoke<number>("log_print_event", args),
+  listPrintEvents: (fileId: number) => invoke<PrintEventRow[]>("list_print_events", { fileId }),
+  deletePrintEvent: (eventId: number) => invoke<void>("delete_print_event", { eventId }),
 };

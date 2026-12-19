@@ -144,6 +144,24 @@ describe("useLibrary", () => {
     expect(api.listFiles.mock.calls.length).toBe(calls);
   });
 
+  it("writes printFilter into list and count calls", async () => {
+    api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
+    mockCatalog();
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalled());
+    api.listFiles.mockClear();
+    api.listTagCounts.mockClear();
+    api.listTypeCounts.mockClear();
+    act(() => {
+      result.current.setPrintFilter("want");
+    });
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalled());
+    expect(api.listFiles.mock.calls.at(-1)?.[0]).toMatchObject({ printFilter: "want" });
+    expect(api.listTagCounts.mock.calls.at(-1)?.[0]).toMatchObject({ printFilter: "want" });
+    expect(api.listTypeCounts.mock.calls.at(-1)?.[0]).toMatchObject({ printFilter: "want" });
+  });
+
   it("rejects a second runDiskOp while one is busy", async () => {
     api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
     mockCatalog();

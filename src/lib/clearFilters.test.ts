@@ -10,5 +10,6 @@ describe("filtersActive", () => {
     expect(filtersActive({ ...empty, creator: "Ada" })).toBe(true);
     expect(filtersActive({ ...empty, selectedTypeIds: ["stl"] })).toBe(true);
     expect(filtersActive({ ...empty, selectedTagIds: [4] })).toBe(true);
+    expect(filtersActive({ ...empty, printFilter: "want" })).toBe(true);
   });
 });

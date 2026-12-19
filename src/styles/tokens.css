@@ -35,6 +35,24 @@
   --chip-tag-bg: #0f4a34;
   --chip-tag-fg: #f2fbf6;
   --chip-tag-border: #7dccaa;
+  --print-want-bg: #3a2a12;
+  --print-want-fg: #f6e2b8;
+  --print-want-border: #c9a15a;
+  --print-queued-bg: #1a2f4a;
+  --print-queued-fg: #d6e6fb;
+  --print-queued-border: #7aa2d6;
+  --print-printing-bg: #12384a;
+  --print-printing-fg: #d4f1fb;
+  --print-printing-border: #5eb4d4;
+  --print-printed-bg: #0f4a34;
+  --print-printed-fg: #f2fbf6;
+  --print-printed-border: #7dccaa;
+  --print-failed-bg: #4a1c1c;
+  --print-failed-fg: #f8d6d6;
+  --print-failed-border: #d27a7a;
+  --print-unprinted-bg: #2a2d2f;
+  --print-unprinted-fg: #c5c7c9;
+  --print-unprinted-border: #6b7078;
 }
 
 :root[data-theme="light"] {
@@ -61,4 +79,22 @@
   --chip-tag-bg: #d4f0e0;
   --chip-tag-fg: #0c3322;
   --chip-tag-border: #26764c;
+  --print-want-bg: #f6e8c8;
+  --print-want-fg: #4a3510;
+  --print-want-border: #a67c2d;
+  --print-queued-bg: #d6e6fb;
+  --print-queued-fg: #12325c;
+  --print-queued-border: #3d6eae;
+  --print-printing-bg: #d4f1fb;
+  --print-printing-fg: #0d3a4a;
+  --print-printing-border: #2a86a8;
+  --print-printed-bg: #d4f0e0;
+  --print-printed-fg: #0c3322;
+  --print-printed-border: #26764c;
+  --print-failed-bg: #f8d6d6;
+  --print-failed-fg: #5a1515;
+  --print-failed-border: #b24545;
+  --print-unprinted-bg: #ececec;
+  --print-unprinted-fg: #3c4043;
+  --print-unprinted-border: #8a8d91;
 }

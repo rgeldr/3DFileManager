@@ -99,6 +99,21 @@ const sampleArgs: Record<string, unknown[]> = {
   getMcpStatus: [],
   setMcpEnabled: [false],
   setMcpPort: [17340],
+  setPrintStatus: [1, "want"],
+  logPrintEvent: [
+    {
+      fileId: 1,
+      printedAt: 1,
+      outcome: "printed",
+      quantity: 1,
+      notes: "",
+      material: "PLA",
+      printer: "A1",
+      durationSecs: 90,
+    },
+  ],
+  listPrintEvents: [1],
+  deletePrintEvent: [9],
 };
 
 describe("api command contract", () => {

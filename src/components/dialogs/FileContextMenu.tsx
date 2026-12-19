@@ -6,6 +6,7 @@ export function FileContextMenu({ app }: { app: LibraryModel }) {
   const {
     fileMenu, setFileMenu, setError, selected, files, settings, setExternalProgramsOpen,
     setCreatorTarget, setCreatorValue, setFolderTagTarget, setFolderTagInput, openRenameFile,
+    setPrintStatusTarget, setPrintLogTarget,
     runDiskOp, setSelected, refreshLists,
   } = app;
   const programs = settings?.externalPrograms ?? [];
@@ -145,6 +146,28 @@ export function FileContextMenu({ app }: { app: LibraryModel }) {
                 }}
               >
                 Add tags…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = selectionTarget(fileMenu.fileId);
+                  setFileMenu(null);
+                  setPrintStatusTarget({ fileIds: target.fileIds ?? [], name: target.name });
+                }}
+              >
+                Set print status…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = selectionTarget(fileMenu.fileId);
+                  setFileMenu(null);
+                  setPrintLogTarget({ fileIds: target.fileIds ?? [], name: target.name });
+                }}
+              >
+                Log print…
               </button>
             </div>,
             document.body,

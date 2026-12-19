@@ -20,6 +20,7 @@ import {
 import { DEFAULT_DETAILS_COLUMNS, detailsColumnTemplate, type DetailsColumnId, type DetailsColumns } from "../lib/detailsColumns";
 import type { FileRow, FolderRow, GridSize, LibrarySort, SortField, ViewMode } from "../types";
 import { isGridBackgroundContextTarget } from "../lib/gridBackgroundContext";
+import { PrintStatusBadge } from "./PrintStatusBadge";
 import {
   DetailsFolderRow,
   DetailsHeader,
@@ -460,6 +461,8 @@ export function FileGrid({
                   selected={selected.includes(file.id)}
                   isFolder={false}
                   dataFileId={file.id}
+                  printStatus={file.printStatus}
+                  printCount={file.printCount}
                   {...fileHandlers(file)}
                 />
               );
@@ -578,6 +581,7 @@ export function FileGrid({
                 />
                 <div className="tile-name">{file.sortName}</div>
                 <div className="tile-meta">{file.creator || file.ext}</div>
+                <PrintStatusBadge status={file.printStatus} count={file.printCount} />
               </button>
             );
           })}

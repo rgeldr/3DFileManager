@@ -52,6 +52,7 @@ export function useSessionEffects(s: {
   creator: string;
   selectedTagIds: number[];
   selectedTypeIds: string[];
+  printFilter: string;
   tagMatch: "any" | "all";
   sort: LibrarySort;
   setPreviewIconsEnabled: (enabled: boolean) => void;
@@ -92,7 +93,7 @@ export function useSessionEffects(s: {
     dialogOpen,
     ready, settings, setSettings, setSidebarWidth, setInspectorWidth, setInspectorPinned, setSidebarPinned, setPreviewHeight, setDetailsColumns, setFolders, setMissingCount,
     setTheme, refreshLists, setReady, setError, dragIconRef, runImportRef, setProgress, setThumbNonce,
-    browse, query, creator, selectedTagIds, selectedTypeIds, tagMatch, sort, setPreviewIconsEnabled, aboutOpen, setAboutVersion,
+    browse, query, creator, selectedTagIds, selectedTypeIds, printFilter, tagMatch, sort, setPreviewIconsEnabled, aboutOpen, setAboutVersion,
     setAboutVersionFailed, creatorTarget, setCreatorFileCount, includeSubfolders, fileMenu, setFileMenu,
     folderTagTarget, setFolderTagFileCount, diskProgress, setDiskDialog, toastTimer, actions, runDiskOp,
     runImport, setAboutOpen, setTagColorOpen, setExternalProgramsOpen, setMcpOpen, applyDownloadsFolder,
@@ -328,7 +329,8 @@ export function useSessionEffects(s: {
       void refreshLists(browse, query, creator, sort, "passive").catch((err) => setError(String(err)));
     }, 200);
     return () => clearTimeout(timer);
-  }, [browse, query, creator, selectedTagIds, selectedTypeIds, tagMatch, sort, settings?.searchScope, ready, refreshLists]);
+  }, [browse, query, creator, selectedTagIds, selectedTypeIds, printFilter, tagMatch, sort, settings?.searchScope, ready, refreshLists]);
+
 
   useEffect(() => {
     if (!ready || !settings?.libraryRoot) return;

@@ -216,6 +216,7 @@ describe("libraryRefreshKey", () => {
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, browse: { type: "folder", id: 5 } }));
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, query: "lion" }));
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, scope: "folder" }));
+    expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, printFilter: "want" }));
   });
 });
 
