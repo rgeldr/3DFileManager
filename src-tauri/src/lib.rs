@@ -174,8 +174,13 @@ pub fn run() {
             set_mcp_enabled,
             set_mcp_port
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running 3D File Library");
+        .build(tauri::generate_context!())
+        .expect("error while running 3D File Library")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                stop_mcp_on_exit(app);
+            }
+        });
 }
 
 #[cfg(test)]

@@ -78,9 +78,7 @@ impl McpHost {
         let ext_owned: Vec<String> = crate::names::ext_filter_values(&exts);
         let ext_refs: Vec<&str> = ext_owned.iter().map(String::as_str).collect();
         let rows = self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             db.query_files(FileQuery {
                 folder,
                 query,
@@ -104,9 +102,7 @@ impl McpHost {
     fn get_file(&self, args: &Value) -> Result<Value, String> {
         let include_thumbnail = args.get("include_thumbnail").and_then(|v| v.as_bool()).unwrap_or(false);
         let row = self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             if let Some(id) = args.get("id").and_then(|v| v.as_i64()) {
                 return db
                     .catalog_file_by_id(id)?
@@ -121,11 +117,9 @@ impl McpHost {
         })?;
         let mut out = file_to_json(&row);
         if include_thumbnail {
-            if let Some(path) = &row.thumb_path {
-                if let Ok(bytes) = fs::read(path) {
-                    let data_url = format!("data:image/png;base64,{}", STANDARD.encode(bytes));
-                    out["thumbnail_data_url"] = json!(data_url);
-                }
+            if let Some(bytes) = self.with_db(|db| Ok(read_cached_thumb(db, &row.sha256)))? {
+                let data_url = format!("data:image/png;base64,{}", STANDARD.encode(bytes));
+                out["thumbnail_data_url"] = json!(data_url);
             }
         }
         Ok(out)
@@ -133,9 +127,7 @@ impl McpHost {
 
     fn list_tags(&self) -> Result<Value, String> {
         let tags = self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             db.tag_counts(FolderFilter::All, "", "", &[])
         })?;
         Ok(json!({ "tags": tags }))
@@ -157,9 +149,7 @@ impl McpHost {
             .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
         let updated = self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             db.add_tags_to_files(&file_ids, &tags)
         })?;
         self.emit_tags();
@@ -176,9 +166,7 @@ impl McpHost {
             .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
         self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             db.set_tags(id, &tags)
         })?;
         self.emit_tags();
@@ -193,9 +181,7 @@ impl McpHost {
             return Err("Provide creator and/or notes.".into());
         }
         self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             let row = db
                 .catalog_file_by_id(id)?
                 .ok_or_else(|| format!("No file with id {id}."))?;
@@ -209,9 +195,7 @@ impl McpHost {
 
     fn get_library_stats(&self) -> Result<Value, String> {
         let stats = self.with_db(|db| {
-            if db.library_root().is_none() {
-                return Err("No library root is set.".into());
-            }
+            db.library_root()?;
             db.library_stats()
         })?;
         Ok(serde_json::to_value(stats).map_err(|e| e.to_string())?)
@@ -284,6 +268,20 @@ fn update_meta_schema() -> Value {
             "notes": { "type": "string" },
         }
     })
+}
+
+fn read_cached_thumb(db: &AppDb, sha: &str) -> Option<Vec<u8>> {
+    if !super::security::is_sha256_hex(sha) {
+        return None;
+    }
+    let thumbs = db.data_dir.join("thumbs");
+    let path = crate::db::thumb_path(&db.data_dir, sha);
+    let canonical = dunce::canonicalize(&path).ok()?;
+    let thumbs_canon = dunce::canonicalize(&thumbs).ok()?;
+    if !canonical.starts_with(&thumbs_canon) {
+        return None;
+    }
+    fs::read(canonical).ok()
 }
 
 fn file_to_json(row: &FileRow) -> Value {

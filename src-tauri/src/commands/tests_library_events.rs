@@ -57,6 +57,7 @@
             ("thumbs.rs", include_str!("thumbs.rs")),
             ("downloads.rs", include_str!("downloads.rs")),
             ("windows.rs", include_str!("windows.rs")),
+            ("mcp.rs", include_str!("mcp.rs")),
         ];
         for (file, src) in sources {
             assert!(

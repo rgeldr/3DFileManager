@@ -253,6 +253,7 @@ mod tests {
         assert!(Settings::default().downloads_folder.is_none());
         assert!(!parsed.enable_mcp_server);
         assert_eq!(parsed.mcp_port, default_mcp_port());
+        assert!(!default_enable_mcp_server());
         assert!(!Settings::default().enable_mcp_server);
         assert_eq!(Settings::default().mcp_port, 17340);
     }

@@ -75,7 +75,7 @@ impl McpController {
             Ok(guard) => guard,
             Err(_) => return,
         };
-        if let Some(server) = inner.server.take() {
+        if let Some(mut server) = inner.server.take() {
             server.stop();
         }
         inner.last_error = None;
@@ -97,6 +97,22 @@ impl McpController {
             }
             Err(err) => inner.last_error = Some(err),
         }
+    }
+
+    pub fn stop(&self) {
+        let mut inner = match self.inner.lock() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+        if let Some(mut server) = inner.server.take() {
+            server.stop();
+        }
+    }
+}
+
+impl Drop for McpController {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 

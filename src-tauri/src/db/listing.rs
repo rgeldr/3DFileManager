@@ -97,15 +97,24 @@ impl AppDb {
 
     pub fn catalog_file_by_relpath(&self, stored_relpath: &str) -> Result<Option<FileRow>, String> {
         let rel = stored_relpath.trim().replace('\\', "/");
-        if rel.is_empty() || rel.contains("..") {
+        if rel.is_empty()
+            || rel.contains("..")
+            || rel.starts_with('/')
+            || rel.contains(':')
+            || std::path::Path::new(&rel).is_absolute()
+        {
             return Err("Invalid file path.".into());
         }
-        let root = self.library_root().ok_or("No library root is set.")?;
+        let root = self.library_root()?;
         let abs = std::path::Path::new(&root).join(&rel);
-        let canonical = dunce::canonicalize(&abs).map_err(|_| "File path is outside the library.".to_string())?;
-        let root_canon = dunce::canonicalize(&root).map_err(|_| "Library root is unavailable.".to_string())?;
-        if !canonical.starts_with(&root_canon) {
-            return Err("File path is outside the library.".into());
+        if abs.exists() {
+            let canonical = dunce::canonicalize(&abs)
+                .map_err(|_| "File path is outside the library.".to_string())?;
+            let root_canon =
+                dunce::canonicalize(&root).map_err(|_| "Library root is unavailable.".to_string())?;
+            if !canonical.starts_with(&root_canon) {
+                return Err("File path is outside the library.".into());
+            }
         }
         let Some(seed) = self.fetch_file_seed("f.stored_relpath = ?1 COLLATE NOCASE", &rel)? else {
             return Ok(None);

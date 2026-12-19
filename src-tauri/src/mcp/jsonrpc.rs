@@ -6,8 +6,12 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 
 pub fn handle_json_rpc(host: &McpHost, body: &str) -> String {
     match handle_json_rpc_value(host, body) {
-        Ok(value) => serde_json::to_string(&value).unwrap_or_else(|_| error_response(None, -32603, "Internal error")),
-        Err(resp) => serde_json::to_string(&resp).unwrap_or_else(|_| error_response(None, -32603, "Internal error")),
+        Ok(value) => serde_json::to_string(&value).unwrap_or_else(|_| {
+            serde_json::to_string(&error_response(None, -32603, "Internal error")).unwrap_or_default()
+        }),
+        Err(resp) => serde_json::to_string(&resp).unwrap_or_else(|_| {
+            serde_json::to_string(&error_response(None, -32603, "Internal error")).unwrap_or_default()
+        }),
     }
 }
 

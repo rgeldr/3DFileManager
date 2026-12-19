@@ -5,4 +5,5 @@ src-tauri/target/
 src-tauri/gen/
 .DS_Store
 *.log
-.cursor/plans/*coverage-mcp/
+.cursor/plans/*
+coverage-mcp/

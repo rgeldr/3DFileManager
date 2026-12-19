@@ -1,10 +1,3 @@
-    fn mcp_controller_for(db: &db::AppDb) -> std::sync::Arc<crate::mcp::McpController> {
-        // safety: tests hold the same AppDb behind this Arc for the controller lifetime
-        let ptr = db as *const db::AppDb;
-        let db_arc = std::sync::Arc::new(std::sync::Mutex::new(unsafe { std::ptr::read(ptr) }));
-        std::sync::Arc::new(crate::mcp::McpController::new(db_arc))
-    }
-
     #[test]
     fn mcp_settings_round_trip_and_reject_port_zero() {
         let (dir, db) = scratch_db("mcp-settings");
@@ -23,6 +16,9 @@
         let status = set_mcp_enabled_work(&db, &controller, true).unwrap();
         assert!(status.enabled);
         assert!(status.client_config_json.contains("17341"));
+        let again = get_mcp_status_work(&db, &controller);
+        assert!(again.enabled);
+        assert!(again.running);
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
