@@ -101,6 +101,7 @@ const sampleArgs: Record<string, unknown[]> = {
   setPrinterSecret: ["p1", "placeholder-secret"],
   clearPrinterSecret: ["p1"],
   testPrinterConnection: ["p1"],
+  printerSnapshots: [],
 };
 
 describe("api command contract", () => {

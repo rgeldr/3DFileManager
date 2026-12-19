@@ -1,8 +1,14 @@
 mod backend;
 mod lifecycle;
+pub mod moonraker;
+mod moonraker_client;
+pub mod manager;
 mod secret;
 mod snapshot;
 mod store;
+
+pub use manager::PrinterManager;
+pub use moonraker_client::{run_moonraker_monitor, test_moonraker};
 
 pub use backend::{PrinterBackend, PrinterBackendKind};
 pub use lifecycle::{

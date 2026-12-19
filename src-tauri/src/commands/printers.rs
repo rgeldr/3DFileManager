@@ -108,6 +108,7 @@ async fn list_printers(state: tauri::State<'_, AppState>) -> Result<Vec<PrinterL
 
 #[tauri::command]
 async fn set_printers(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     printers: Vec<PrinterConfig>,
 ) -> Result<Vec<PrinterConfig>, String> {
@@ -132,6 +133,11 @@ async fn set_printers(
     for id in removed_ids {
         let _ = secrets.clear_access(&id);
     }
+    state.printer_manager.restart(
+        app,
+        data_dir(),
+        state.printer_secrets.clone(),
+    );
     Ok(result)
 }
 
@@ -167,9 +173,36 @@ async fn test_printer_connection(
 ) -> Result<PrinterConnectionResult, String> {
     let store = PrintersStore::new(&data_dir());
     let secrets = state.printer_secrets.clone();
+    let printer_id_for_load = printer_id.clone();
+    let loaded = tauri::async_runtime::spawn_blocking({
+        let store = PrintersStore::new(&data_dir());
+        let secrets = secrets.clone();
+        move || {
+            let doc = store.load()?;
+            let printer = doc
+                .printers
+                .into_iter()
+                .find(|p| p.id == printer_id_for_load)
+                .ok_or_else(|| "That printer is not in the list.".to_string())?;
+            let secret = secrets.get_access(&printer.id)?;
+            Ok::<_, String>((printer, secret))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let (printer, secret) = loaded;
+    if printer.kind == PrinterKind::Moonraker {
+        let message = crate::printers::test_moonraker(&printer, secret.as_deref()).await?;
+        return Ok(PrinterConnectionResult { message });
+    }
     tauri::async_runtime::spawn_blocking(move || {
         test_printer_connection_work(&store, &secrets, &printer_id)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn printer_snapshots(state: tauri::State<'_, AppState>) -> Vec<crate::printers::PrinterSnapshot> {
+    state.printer_manager.snapshots()
 }
