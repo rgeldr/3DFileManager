@@ -91,6 +91,7 @@ describe("MenuBar", () => {
         setGrid: vi.fn(),
         showAbout: vi.fn(),
         openMcpServer: vi.fn(),
+        openPrintQueue: vi.fn(),
         openTagColors: vi.fn(),
         openExternalPrograms: vi.fn(),
         setDownloadsFolder: vi.fn(),
@@ -123,6 +124,7 @@ describe("MenuBar", () => {
     byText("Rescan library")?.action?.();
     byText("Clear thumbnail cache")?.action?.();
     byText("MCP Server…")?.action?.();
+    byText("Print queue…")?.action?.();
     byText("About")?.action?.();
     byText("Tag color…")?.action?.();
     byText("External programs…")?.action?.();
@@ -144,6 +146,7 @@ describe("MenuBar", () => {
     expect(actions.current.rescan).toHaveBeenCalled();
     expect(actions.current.clearThumbs).toHaveBeenCalled();
     expect(actions.current.openMcpServer).toHaveBeenCalled();
+    expect(actions.current.openPrintQueue).toHaveBeenCalled();
     expect(actions.current.showAbout).toHaveBeenCalled();
     expect(actions.current.openTagColors).toHaveBeenCalled();
     expect(actions.current.openExternalPrograms).toHaveBeenCalled();

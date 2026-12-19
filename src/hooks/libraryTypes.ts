@@ -87,6 +87,7 @@ export interface Actions {
   openTagColors: () => void;
   openExternalPrograms: () => void;
   openMcpServer: () => void;
+  openPrintQueue: () => void;
   setDownloadsFolder: () => void;
   openNewWindow: () => void;
 }

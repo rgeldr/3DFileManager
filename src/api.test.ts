@@ -114,6 +114,7 @@ const sampleArgs: Record<string, unknown[]> = {
   ],
   listPrintEvents: [1],
   deletePrintEvent: [9],
+  getPrintQueueBoard: [],
 };
 
 describe("api command contract", () => {
