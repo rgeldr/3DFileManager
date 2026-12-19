@@ -509,4 +509,4 @@ Optional manual fallback (unchanged): local signing per `README.md` § Release, 
 
 **Baseline on `main`:** No print lifecycle columns yet; slice/open uses **View → External programs** and drag-out (`open_in_program`, `external_programs.rs`). Printer epic adds catalog lifecycle plus `PrinterManager` background tasks and new Tauri events.
 
-**Implementation:** Follow the spec PR breakdown (lifecycle schema → printer registry → Moonraker/Bambu backends → automation). Do not merge implementation until Jason reviews the spec and approves phasing.
+**Implementation:** Follow the spec PR breakdown (lifecycle schema → printer registry → Moonraker/Bambu backends → automation). The spec’s review section lists protocol corrections (Bambu remaining time in minutes, Moonraker progress fields, `.gcode.3mf` catalog extension, Developer Mode vs LAN Mode). Do not merge implementation until Jason reviews the spec and approves phasing.

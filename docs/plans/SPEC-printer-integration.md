@@ -4,102 +4,103 @@ Planning only. **No application code in this document.** Target printers:
 
 | Printer | Backend | Notes |
 | --- | --- | --- |
-| **Bambu Lab A1** | `BambuLanBackend` | Micro Swiss HF 0.4 mm nozzle — profile metadata only; does not change LAN APIs. |
-| **Elegoo Centauri Carbon** | `MoonrakerBackend` | Custom Klipper stack exposed via Moonraker. |
+| **Bambu Lab A1** | `BambuLanBackend` | Micro Swiss HF 0.4 mm nozzle is profile metadata only. It does not change LAN APIs. Model id on SSDP is `N2S`. |
+| **Elegoo Centauri Carbon** | `MoonrakerBackend` | **Custom Klipper + Moonraker only.** Stock Elegoo firmware is a different protocol and is out of scope. The Centauri Carbon is an FDM printer. |
 
-**Scope of this spec:** phased LAN integration from live monitoring + print lifecycle automation through file upload and remote print control. Assumes implementation on **`main` @ Tauri 2 / React 19 / SQLite `library.db`** as of Dec 2026.
+**Scope:** phased LAN integration from live monitoring and print-lifecycle updates through file upload and remote print control. Baseline is `main` as of Dec 2026: Tauri 2, React 19, SQLite `library.db`, schema `user_version` **4**.
+
+This revision corrects protocol details against the catalog code and published LAN / Moonraker behavior. See §11.
 
 ---
 
 ## 1. Current architecture (baseline)
-
-Understanding what exists today avoids duplicating slicer handoff and shows where printers plug in.
 
 ### 1.1 Stack and boundaries
 
 | Layer | Role | Key locations |
 | --- | --- | --- |
 | **Frontend** | Browse, tag, preview, invoke Rust commands | `src/App.tsx`, `src/api.ts`, `src/hooks/useLibrary.ts` |
-| **Tauri commands** | Sync disk/DB work on blocking pool; emit events | `src-tauri/src/lib.rs` (`invoke_handler`), `src-tauri/src/commands/*.rs` |
-| **SQLite catalog** | Folders, files, tags, FTS | `src-tauri/src/db/schema.rs`, `library.db` beside app data dir |
-| **Settings (JSON)** | UI prefs, external programs, downloads folder | `src-tauri/src/settings.rs` → `settings.json` (non-secret) |
-| **Cross-window refresh** | `library-changed` Tauri event | `src-tauri/src/library_events.rs`, `src/hooks/useLibraryChanged.ts` |
+| **Tauri commands** | Disk/DB work on a blocking pool; emit events | `src-tauri/src/lib.rs` (`invoke_handler`), `src-tauri/src/commands/*.rs` |
+| **SQLite catalog** | Folders, files, tags, FTS. Current `user_version` is **4** | `src-tauri/src/db/schema.rs`, `library.db` in the app data dir |
+| **Settings (JSON)** | UI prefs, external programs, downloads folder | `src-tauri/src/settings.rs` → `settings.json` |
+| **Cross-window refresh** | `library-changed` | `src-tauri/src/library_events.rs`, `src/lib/libraryChanged.ts`, `src/hooks/useLibraryChanged.ts` |
+| **Backup** | Vacuums the whole catalog DB plus `settings.json` and library files | `src-tauri/src/backup.rs` (`VACUUM INTO` of `library.db`) |
 
-There is **no** `reqwest`, MQTT, or WebSocket dependency in `src-tauri/Cargo.toml` today. Printer work adds networking crates and a long-lived Rust task in the Tauri runtime.
+`src-tauri/Cargo.toml` has no MQTT, HTTP client, WebSocket, or keyring crate today. Printer work adds those crates and long-lived tasks on Tauri’s Tokio runtime.
 
-### 1.2 “Open / Slice” workflows today (models vs machine-ready files)
+`LibraryChangeKind` today is only `files | folders | tags | settings | all`. The TypeScript union and `mergeLibraryChangeKinds` in `src/lib/libraryChanged.ts` must be updated in the same PR that adds a new kind. Until that lands, lifecycle writes should emit `files` so existing listeners refresh.
+
+### 1.2 Open / slice workflows today
 
 | User action | Mechanism | File types |
 | --- | --- | --- |
 | **Open in default app** | `open_in_default_app` → OS association | Any library file |
-| **Open in OrcaSlicer / Bambu Studio / …** | `open_in_program` → `external_programs::launch_for_program` passes **one absolute path** to the configured `.exe` | Typically **models/projects**: `stl`, `3mf`, `obj`, … |
-| **Drag to slicer** | `prepare_drag_paths` / drag-out staging for long paths | Same as above |
-| **Embedded preview** | Rust `preview.rs` — gcode/bgcode thumbnails, mesh preview in `Viewer.tsx` | `gcode`, `bgcode`, meshes |
+| **Open in OrcaSlicer / Bambu Studio / …** | `open_in_program` → `launch_for_program` passes **one absolute path** | Models and projects the slicer can open |
+| **Drag to slicer** | `prepare_drag_paths` / drag-out staging | Same |
+| **Embedded preview** | `preview.rs` gcode/bgcode thumbnails; mesh preview in `Viewer.tsx` | `gcode`, `bgcode`, meshes, `3mf` |
 
-**Important distinction for printer integration:**
+**Model vs machine-ready.** The catalog stores `files.ext` from `names::extension_of`, which is `Path::extension()` — the **last** suffix only. `benchy.gcode.3mf` is catalogued as `3mf`, the same as a model `benchy.3mf`. Eligibility for “Send to printer” must inspect the **original filename** and, for `.3mf`, the archive contents. The `ext` column alone is not enough.
 
-| Category | Extensions | Role |
+| Category | How to recognize it | Role |
 | --- | --- | --- |
-| **Model / slicer project** | `stl`, `3mf`, `obj`, `step`, … | Input to **OrcaSlicer** or **Bambu Studio**; app does **not** slice. |
-| **Machine-ready job** | `gcode`, `bgcode`, **sliced** `3mf` / `gcode.3mf` (Bambu container) | Input to **printer upload / start print**. |
+| **Model / project** | `.stl`, `.obj`, `.step`, and a `.3mf` whose zip has **no** `Metadata/plate_N.gcode` | Input to OrcaSlicer or Bambu Studio. The app does **not** slice. |
+| **Machine-ready** | `.gcode`; a `.3mf` / `.gcode.3mf` whose zip contains `Metadata/plate_N.gcode` | Upload and start on the matching printer. |
+| **Not an A1 or Klipper job** | `.bgcode` (Prusa binary gcode) | Library file only. Do not upload to the A1 or to Moonraker. |
 
-OrcaSlicer and Bambu Studio remain the **slice** path: either via existing **Open in…** / drag, or a future **“Slice on printer profile…”** deep link (out of scope for Phase 1–2 unless Jason wants it — see §8).
+Slicing stays in the external slicer via **Open in…** or drag. An in-app slicer is out of scope.
 
-### 1.3 Print lifecycle status on `main` today
+### 1.3 Print lifecycle on `main` today
 
-**There is no print lifecycle catalog feature on `main` yet** (no `Want` / `Queued` / `Printing` columns, no print log table). README/wiki describe organizing files, not job state.
-
-Printer integration **depends** on introducing that lifecycle (either in the same epic or immediately before Phase 1). This spec defines the lifecycle model and how printer backends drive it automatically.
+`main` has **no** print lifecycle: no `Want` / `Queued` / `Printing` column and no print log. Printer automation depends on adding that catalog feature in the same epic, before or with Phase 1.
 
 ---
 
-## 2. Capabilities and integration levels (phased)
+## 2. Capabilities and integration levels
 
-### Phase 0 — Printer registry + credentials (prerequisite for all phases)
+### Phase 0 — Printer registry and credentials
 
-**Goal:** User can add/edit/remove printer profiles; secrets never land in `settings.json`, git, or library backups in plain text.
+**Goal:** Add, edit, and remove printer profiles. Secrets never land in `settings.json`, `library.db`, git, logs, or a library backup.
 
 **Deliverables:**
 
-- SQLite `printers` table + non-secret fields in settings or DB.
-- **View → Printers…** (or Settings tab): name, type (`bambu_lan` \| `moonraker`), host/IP, serial (Bambu), username `bblp`, access code / API key stored via OS credential store.
-- **Test connection** button (MQTT connect or Moonraker `server/info`).
-- Export/import: printer **definitions** redact secrets; user re-enters access code / API key after restore.
+- SQLite `printers` table. Non-secret fields only.
+- **View → Printers…**: name, kind (`bambu_lan` or `moonraker`), host, ports, Bambu serial, Moonraker auth mode. Access code and API key go to the OS credential store.
+- **Test connection**: Bambu MQTT subscribe + one `pushall`; Moonraker `GET /server/info` and `GET /printer/info`.
+- Backup copies `library.db` in full, so the printers table **will** be in the backup. That is safe only because secrets are not in the DB. After restore on another PC, the UI asks the user to re-enter the access code or API key (Windows Credential Manager entries do not travel with the backup).
 
-**Verify:** Connection test passes on Jason’s LAN; backup file grep shows no access code.
+**Verify:** Connection test works on the LAN. A backup folder grep finds no access code or API key.
 
----
+### Phase 1 — Live status and automatic print lifecycle
 
-### Phase 1 — Live status + automatic print lifecycle (highest value, read-mostly)
+**Goal:** Show live printer state. When a job matches a library file, update that file’s lifecycle and append a print-log row.
 
-**Goal:** Dashboard + inspector show live printer state; active jobs update catalog lifecycle and append print log entries without manual status edits.
+#### 1.A Monitoring
 
-#### 1.A Monitoring surface
+Normalized `PrinterSnapshot` (times stored in **seconds** at the adapter edge):
 
-**Per-printer live state** (normalized `PrinterSnapshot`):
-
-| Field | Bambu (MQTT) | Moonraker |
+| Field | Bambu A1 (MQTT, after merging deltas) | Moonraker |
 | --- | --- | --- |
-| Connection | MQTT TLS connected | HTTP/WS reachable |
-| Machine state | `idle` \| `printing` \| `paused` \| `failed` \| `finished` \| `offline` \| `unknown` | `print_stats.state` + `webhooks` |
-| Job name | `gcode_file` / subtask name from report JSON | `print_stats.filename` |
-| Progress % | `mc_percent` / layer progress fields | `print_stats.progress` |
-| Time remaining | `mc_remaining_time` (seconds) | `print_stats.print_duration` + `total_duration` estimates |
-| Nozzle / bed temp | `nozzle_temper`, `bed_temper`, targets | `extruder` / `heater_bed` objects |
-| Chamber / fan | If present in report | Optional Klipper objects |
-| AMS / filament | AMS units, tray color, material (A1 + AMS) | Spoolman if enabled; else optional manual filament note |
+| Connection | MQTT TLS session alive and reports arriving | WebSocket identified and subscribed; `webhooks.state` |
+| Machine state | Map `print.gcode_state`: `IDLE`→idle, `PREPARE`/`SLICING`/`RUNNING`→printing, `PAUSE`→paused, `FINISH`→finished, `FAILED`→failed | Map `print_stats.state`: `standby`, `printing`, `paused`, `complete`, `error`, `cancelled`. Also surface Klippy `webhooks.state` (`ready`, `startup`, `error`, `shutdown`) |
+| Job name | `print.subtask_name`, else basename of `print.gcode_file` | `print_stats.filename` (path relative to the gcode folder) |
+| Progress | `print.mc_percent` is **0–100** and time-based. It can advance during calibration while `layer_num` is still 0 | Prefer `display_status.progress` (**0.0–1.0**, from M73). If M73 is stale, Klipper falls back to `virtual_sdcard.progress` (**0.0–1.0**, **file-byte** position, not time) |
+| Time remaining | `print.mc_remaining_time` is in **minutes**. Multiply by 60 once in the adapter | No firmware “remaining” field. `print_stats.print_duration` and `total_duration` are **elapsed seconds**. Estimate remaining only when progress is time-based (M73). Do not estimate from file-byte progress |
+| Nozzle / bed | `nozzle_temper`, `nozzle_target_temper`, `bed_temper`, `bed_target_temper` | `extruder.temperature` / `target`, `heater_bed.temperature` / `target` |
+| Chamber | A1 has no chamber sensor. Ignore a bogus `chamber_temper` if present | Optional `temperature_sensor` only if configured |
+| Filament | If an AMS / AMS Lite is attached, parse `print.ams` trays (type, color). Otherwise external spool only | Optional Spoolman. Otherwise no automatic filament identity |
+| Faults | `print.hms[]` and `print.print_error`. A user cancel is often `FAILED` with `print_error` `0x0300400C`, and an abort can also return to `IDLE` | `print_stats.state` `error` or `cancelled`, plus `print_stats.message` |
 
-**UI (minimal first PR):**
+**UI, first monitoring PR:**
 
-- Sidebar section **Printers** (collapsed list): status dot, name, progress bar when printing.
-- Inspector **Printer** panel when a printer is selected (not a file).
-- Optional badge on file row when `file_id` linked to active job.
+- Sidebar **Printers**: status, name, progress while printing.
+- Inspector panel when a printer is selected.
+- Optional badge on a file row when that file is linked to the active job.
 
-**Events:** Tauri event `printer-status` (payload: `printerId`, `PrinterSnapshot`, `revision`) at ≤1 Hz per printer (coalesce bursts).
+**Events:** Tauri event `printer-status` (`printerId`, snapshot, `revision`), coalesced to at most 1 Hz per printer.
 
-#### 1.B Print lifecycle (catalog feature — build with Phase 1)
+#### 1.B Print lifecycle
 
-**Per-file lifecycle state** (one “current” state per file; history in log):
+One current state per file. History lives in the log.
 
 ```
 Want → Queued → Printing → Printed | Failed
@@ -107,18 +108,34 @@ Want → Queued → Printing → Printed | Failed
 
 | State | Meaning | Typical source |
 | --- | --- | --- |
-| **Want** | User intends to print; not on a printer yet | Manual UI, or default for new “print queue” UX |
-| **Queued** | Job committed: sent to printer queue or user marked “queued” | User action, or after successful upload (Phase 2) |
-| **Printing** | Printer reports active job matching this file | Auto from Phase 1 monitor |
-| **Printed** | Job completed successfully | Auto when printer → finished/complete |
-| **Failed** | Error/cancel/filament runout treated as failure | Auto or user override |
+| **Want** | User intends to print | Manual |
+| **Queued** | User marked it queued, or Phase 2 upload succeeded and the printer has not started | Manual or Phase 2 |
+| **Printing** | Printer reports an active job matched to this file | Phase 1 monitor |
+| **Printed** | Job finished successfully | `FINISH` / `complete` |
+| **Failed** | Error. Cancel is stored as outcome `cancelled` in the log and status `Failed` on the file (see §8) | `FAILED` / `error` / `cancelled`, or abort back to `IDLE` with a new `print_error` |
 
-**Schema (migration `user_version` +1):**
+**Schema.** Next migration is `user_version` **5**. Create `printers` **before** any table that references it. Do not ship a `print_log.printer_id` foreign key in a migration that runs before `printers` exists.
 
 ```sql
--- files table
+-- user_version 5, in this order
+CREATE TABLE printers (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,              -- 'bambu_lan' | 'moonraker'
+  host TEXT NOT NULL,
+  mqtt_port INTEGER NOT NULL DEFAULT 8883,
+  ftps_port INTEGER NOT NULL DEFAULT 990,
+  moonraker_port INTEGER NOT NULL DEFAULT 7125,
+  serial TEXT NOT NULL DEFAULT '', -- Bambu serial; case-sensitive
+  api_username TEXT NOT NULL DEFAULT 'bblp',
+  credential_key TEXT NOT NULL,    -- keyring entry name, never the secret
+  cert_fingerprint TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  profile_json TEXT NOT NULL DEFAULT '{}'
+);
+
 ALTER TABLE files ADD COLUMN print_status TEXT NOT NULL DEFAULT 'none';
--- 'none' = unset; or use NULL + check constraint
+ALTER TABLE files ADD COLUMN print_status_manual_until INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE print_log (
   id INTEGER PRIMARY KEY,
@@ -126,7 +143,7 @@ CREATE TABLE print_log (
   printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL,
   started_at INTEGER NOT NULL,
   ended_at INTEGER,
-  outcome TEXT NOT NULL,  -- 'printed' | 'failed' | 'cancelled'
+  outcome TEXT NOT NULL,           -- 'printed' | 'failed' | 'cancelled'
   printer_job_name TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
   filament_note TEXT NOT NULL DEFAULT ''
@@ -136,376 +153,421 @@ CREATE TABLE printer_jobs (
   id INTEGER PRIMARY KEY,
   printer_id INTEGER NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
   file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
-  external_job_key TEXT NOT NULL DEFAULT '',  -- Bambu task id / Moonraker filename
+  external_job_key TEXT NOT NULL DEFAULT '',
   lifecycle_state TEXT NOT NULL,
   last_snapshot_json TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL
 );
 ```
 
-**Auto-lifecycle rules (Rust `PrintLifecycleService`):**
+LAN Bambu prints often report `task_id` `"0"`. That value does **not** identify a job. `external_job_key` is `printer_id + job filename + observed start`, not `task_id` alone.
 
-1. When snapshot transitions **into printing** with `job_name` / `filename`:
-   - Resolve `file_id` by: (a) explicit `printer_jobs` link, (b) basename match against library `original_name` / `sort_name`, (c) single fuzzy candidate — else log “unlinked job” only.
-   - Set `files.print_status = 'printing'`; upsert `printer_jobs`.
-   - Insert `print_log` row with `started_at` if not already open for this job key.
-2. **Finished** (progress 100% + state idle/finished, or Bambu `gcode_state` FINISH): `print_status = 'printed'`, close log with `outcome = 'printed'`.
-3. **Failed / cancelled** from printer: `print_status = 'failed'`, close log accordingly.
-4. **Debounce** rapid MQTT noise; require stable state for ≥3 s before transitions (configurable in tests).
+**Auto-lifecycle rules** (`PrintLifecycleService`):
 
-**Manual overrides:** Inspector dropdown still allows setting `Want` / clearing status; auto logic does not fight user for 60 s after manual edit (flag `print_status_manual_until`).
+1. On a stable transition into printing, resolve `file_id` by: (a) an existing `printer_jobs` link from a Phase 2 send, (b) case-insensitive basename match on `original_name` (and on the stem when the printer reports a name without extension), (c) if several files match, leave the job unlinked and ask the user. Do not fuzzy-match a single “close” name.
+2. Set `print_status = 'printing'` and open a `print_log` row if this job key has no open row.
+3. `FINISH` or `complete` → `printed`. `FAILED`, `error`, or `cancelled` → `failed`, with log outcome `cancelled` when the printer says the user cancelled.
+4. If the printer returns to `IDLE` while a log row is open, treat that as failed/cancelled only when `print_error` or `hms` changed, or when the user cancelled in the app. A bare `IDLE` after a disconnect is not success.
+5. Require the new state to hold for 3 seconds before writing. Tests inject the clock.
+6. A manual edit sets `print_status_manual_until` to now+60s. Automation does not override during that window.
 
-**Emit:** `library-changed` with new kind `PrintStatus` (extend `LibraryChangeKind`) so all windows refresh file lists.
+**Emit:** after a lifecycle write, emit `library-changed`. Use kind `files` until Rust and `src/lib/libraryChanged.ts` both know a new kind.
 
 #### 1.C Phase 1 non-goals
 
-- Uploading gcode / starting prints on Bambu without Developer Mode (see §3).
-- Controlling Klipper from the app (optional read-only in Phase 1).
-- Resin printers / Centauri’s resin mode (Centauri is FDM-focused; resin stays library-only).
+- Upload or start on the A1. That is Phase 2 and needs Developer Mode on Authorization Control firmware.
+- Klipper motion, heater, or macro control. Phase 1 is read-only. Pause/cancel wait for Phase 2.
+- Stock Centauri firmware, resin printers, camera, cloud MQTT.
 
----
+### Phase 2 — Upload sliced jobs and start / pause / cancel
 
-### Phase 2 — Upload sliced jobs + start / pause / cancel
-
-**Goal:** From a **gcode / bgcode / sliced 3mf** library file, user picks a printer → upload (if needed) → start; pause/cancel from app while job runs.
+**Goal:** From a machine-ready library file, pick a printer, upload if needed, start, and pause or cancel while the job runs.
 
 #### 2.A File eligibility
 
-| Extension | Bambu A1 upload | Moonraker upload |
+| File | Bambu A1 | Moonraker / Klipper |
 | --- | --- | --- |
-| `.gcode` | FTPS to printer storage; start via MQTT | `POST /server/files/upload` + `/printer/print/start` |
-| `.gcode.3mf` / sliced `.3mf` | Bambu job format (prefer after Bambu Studio export) | Usually **no** — convert or slice to gcode first |
-| `.bgcode` | Bambu binary gcode — treat like gcode if firmware accepts | N/A (Klipper expects plain gcode) |
-| `.stl` / raw `.3mf` | **Reject** with message: “Slice first (Open in Bambu Studio / OrcaSlicer)” | Same |
+| `.gcode` | FTPS upload, then MQTT `print.gcode_file` with the on-printer path. Confirm on hardware; some A-series builds prefer a sliced `.3mf` | `POST /server/files/upload` then `POST /printer/print/start` |
+| Sliced `.3mf` or `.gcode.3mf` (zip contains `Metadata/plate_N.gcode`) | Preferred A1 job. FTPS upload, then MQTT `print.project_file` with `param` = `Metadata/plate_N.gcode` | Reject. Klipper prints gcode, not a Bambu project archive |
+| Model `.3mf` (no plate gcode) or `.stl` / `.obj` | Reject: “Slice first in Bambu Studio or OrcaSlicer.” | Same |
+| `.bgcode` | Reject. Prusa binary gcode is not an A1 format | Reject. Klipper expects text gcode |
 
-**Handoff pattern:**
+**Handoff:**
 
-1. **Slice:** Existing `open_in_program` with `bambu` or `orca` id.
-2. **Export path:** User saves gcode into library (or imports from slicer output folder).
-3. **Print:** New **Send to printer…** on file context menu (gcode/bgcode/sliced 3mf only).
+1. Slice with the existing **Open in…** action (`bambu` or `orca`).
+2. Save or import the sliced file into the library.
+3. **Send to printer…** only when the file passes the table above.
+
+Multi-plate projects: Phase 2 starts **plate 1** unless the send dialog lists plates found in the zip. Full plate picking can follow later.
 
 #### 2.B Operations
 
-| Operation | Bambu | Moonraker |
+| Operation | Bambu (Developer Mode) | Moonraker |
 | --- | --- | --- |
-| Upload | FTPS implicit TLS `:990` | Multipart upload to `gcodes` or configured root |
-| Start | MQTT `project_file` / `print` sequence (signed in Dev Mode) | `POST /printer/print/start` `filename` |
-| Pause | MQTT pause command | `POST /printer/print/pause` |
-| Cancel | MQTT stop | `POST /printer/print/cancel` |
-| Queue | Map to Bambu “print later” if exposed; else single active job | Single job typical on Klipper |
+| Upload | Implicit FTPS `:990`, user `bblp`, password = access code. See §3.3 | `POST /server/files/upload` multipart: `file`, `root=gcodes`, optional `path` (subdirectory), optional `checksum` (SHA-256 hex). Leave `print` false and start separately so a failed start is visible |
+| Start sliced 3mf | `print.project_file`, `url` like `ftp:///<name>.gcode.3mf`, `param` `Metadata/plate_1.gcode`, boolean calibration flags, string ids | — |
+| Start gcode | `print.gcode_file` with the printer path | `POST /printer/print/start?filename=<path relative to gcodes>` |
+| Pause / resume / cancel | `print.pause`, `print.resume`, `print.stop` | `POST /printer/print/pause`, `/resume`, `/cancel` |
+| Confirm | Watch the status stream. An MQTT publish is not proof the print started. A later `print_error` can still abort a start that looked accepted | HTTP `ok` means Klippy accepted the request. Confirm `print_stats.state` |
 
-On success: set `print_status = 'queued'` or `'printing'`; create `printer_jobs` link with known `file_id`.
+On success, link `printer_jobs.file_id` and set `queued` or `printing`.
+
+There is no separate Bambu “print queue” in this spec. One active job per printer.
 
 #### 2.C Phase 2 prerequisites
 
-- **Bambu:** LAN-only + **Developer Mode** enabled on A1 for any **command** (§3).
-- **Moonraker:** API key or `trusted_clients` for mutating endpoints.
-- Optional: cache uploaded hash per `(printer_id, file sha256)` to skip re-upload.
-
----
+- **Bambu:** LAN access on, and **Developer Mode** on, for firmware that enforces Authorization Control. Phase 2 stays disabled until a control probe or a user confirmation says writes work. See §3.2.
+- **Moonraker:** the app’s host is in `trusted_clients`, or requests send `X-Api-Key`, and the WebSocket calls `server.connection.identify`.
+- Optional: skip re-upload when the printer already has the same name and size. Do not treat that as a hash match unless Moonraker `checksum` was verified.
 
 ### Phase 3+ (out of scope unless requested)
 
-- Camera liveview (Bambu JPEG `:6000` on A1; not RTSP).
-- AMS auto-mapping to filament inventory in library.
-- Cloud Bambu MQTT (account login) — conflicts with LAN-only security story; not recommended for v1.
-- Multi-plate 3MF job orchestration, build plate selection UI.
-- OctoPrint, Prusa Link, other vendors.
+- A1 camera (JPEG stream on TCP **6000**, not RTSP).
+- AMS inventory tied to library filament records.
+- Bambu Cloud MQTT.
+- Stock Elegoo LAN protocol.
+- Other printer brands.
 
 ---
 
 ## 3. Bambu Lab A1 — LAN integration
 
-### 3.1 Connection modes
+### 3.1 Connection
 
-| Mode | Use in 3D File Library | Notes |
+| Mode | v1 plan | Notes |
 | --- | --- | --- |
-| **Bambu Cloud** | **Not planned v1** | Would need account OAuth + different MQTT broker; breaks offline/LAN-only goal. |
-| **LAN MQTT** | **Yes** | Printer IP, port **8883**, TLS, self-signed cert, user **`bblp`**, password = **Access Code**, client id often includes serial. |
-| **FTPS** | Phase 2 upload | `ftps://IP:990`, implicit TLS, same credentials. |
+| **Bambu Cloud** | Not in v1 | Needs an account session and a different broker. |
+| **LAN MQTT** | Yes | `host:8883`, TLS. Username `bblp`. Password = the access code shown on the printer. |
+| **FTPS** | Phase 2 | Implicit TLS on port **990**. Same username and access code. |
 
-**Topics** (OpenBambu / community docs): subscribe `device/{serial}/report`, publish `device/{serial}/request`. On **A1/P1**, send `pushall` once after connect; merge delta reports (rate-limit `pushall` to ≥5 min on P-series; A1 less sensitive but keep conservative).
+Local MQTT on recent A-series firmware is expected to work when **LAN Mode** is on. With LAN Mode off, community captures on A1-class firmware have seen port 8883 refuse the connection. Phase 1 therefore asks the user to enable LAN Mode. It does **not** require Developer Mode.
 
-### 3.2 Firmware authorization control (critical)
+**Topics:** subscribe `device/{serial}/report`, publish `device/{serial}/request`. The serial is **case-sensitive**. A wrong-case serial can connect and then receive **zero** reports. Treat “connected, no reports for 15 s” as a serial/topic error.
 
-Firmware **≥ 01.05.00.00** on **A1** (and similar on P/X series) introduces **Authorization Control**:
+**A1 reports are deltas**, like the P1 series, not full X1 snapshots. On connect, publish one `pushall`, then **deep-merge** every later `print` object into the cached state. Do not replace the cache with a partial report. Do not send `pushall` more often than every 5 minutes except the initial request.
 
-| Capability | Cloud-connected printer | LAN-only, **without** Developer Mode | LAN-only + **Developer Mode** |
-| --- | --- | --- | --- |
-| **MQTT status (read)** | Yes | Yes | Yes |
-| **MQTT commands** (print, move, heat, pause, …) | Effectively **official apps only** | **Ignored** (unsigned) | **Yes** |
-| **FTPS upload / remote start** | Via official slicer | **Blocked** for third parties | **Yes** |
-| **Bambu Handy / cloud** | Yes | No (LAN-only) | No |
+Publish commands at **QoS 1**. Use a new MQTT client id on each reconnect. Keepalive about 30 s. If the socket stays up but no report arrives for about 60 s, reconnect.
 
-**Implementation stance:**
+`pushall` is a read. A successful `pushall` does **not** prove that print commands will be accepted.
 
-- **Phase 1** works on stock **LAN-only** A1: read-only MQTT is enough for monitoring + lifecycle.
-- **Phase 2** must detect Dev Mode (capability flag from MQTT field or failed command probe) and show actionable UI: *Enable LAN-only → Developer Mode on the printer (Settings on screen). See [Bambu wiki](https://wiki.bambulab.com/en/knowledge-sharing/enable-developer-mode).*
-- **Do not** document bypassing firmware; optional path: stay on older firmware (user tradeoff — security vs control).
+### 3.2 Firmware Authorization Control
 
-**Bambu Connect:** Desktop linking uses official auth; third-party apps should not depend on reverse-engineering Connect tokens for a **public** repo.
+Starting with A1 firmware **01.05.00.00**, Authorization Control restricts third-party **commands**. Status push is documented by Bambu as unaffected.
 
-### 3.3 Rust crates and TLS (Tauri backend)
+| Capability | LAN Mode on, Developer Mode off | LAN Mode on, Developer Mode on |
+| --- | --- | --- |
+| MQTT status (read) | Yes | Yes |
+| MQTT commands (start, pause, stop, heat, motion) | Unsigned commands are ignored or rejected on enforcing firmware | Yes |
+| FTPS upload used to start a third-party print | Not a supported Phase 2 path | Yes |
+| Bambu Handy / cloud | Off while LAN Only Mode is on | Off while LAN Only Mode is on |
 
-| Concern | Recommended crate / approach |
+Developer Mode is enabled on the printer only **after** LAN Only Mode: Settings → LAN Only Mode → Developer Mode. See [Bambu’s Developer Mode page](https://wiki.bambulab.com/en/knowledge-sharing/enable-developer-mode).
+
+**Detection caveats:**
+
+- A1/P1 reports do **not** carry the X1-style `fun` bitfield. Do not key the UI off `fun` for this printer.
+- A successful status subscription does not prove writes work.
+- Phase 2 enables controls only after the user confirms Developer Mode, or after a no-op write probe that the printer accepts. If a command comes back `verify failed`, mark the printer monitor-only and show the Developer Mode steps.
+- Some firmware builds have been observed to accept LAN commands with the toggle off. The app still assumes enforcing firmware and does not tell the user that control is available until the probe or the user’s confirmation says so.
+- This public repo does not implement Bambu Connect signing, cloud tokens, or any firmware bypass. Staying on pre-authorization firmware is the user’s choice and is not the recommended path.
+
+**Phase 1** needs LAN Mode, IP, serial, and access code. **Phase 2** also needs Developer Mode on enforcing firmware.
+
+### 3.3 TLS, MQTT, and FTPS in the Tauri backend
+
+The printer certificate is issued by Bambu’s device CA. The common name is the **serial number**, not the IP. Dialing the IP with normal hostname checks fails with a name mismatch.
+
+| Concern | Approach |
 | --- | --- |
-| MQTT client | [`rumqttc`](https://crates.io/crates/rumqttc) (async) |
-| TLS to Bambu | [`rustls`](https://crates.io/crates/rustls) + **custom verifier** OR one-time pin of printer cert fingerprint in profile |
-| Cert handling | On first connect, fetch peer cert, show SHA-256 fingerprint in UI, store `expected_cert_fp` in printer row; reject MITM on later connects |
-| FTPS | [`suppaftp`](https://crates.io/crates/suppaftp) with `native-tls` or `rustls-ftp` (evaluate Windows MSVC build in CI); implicit FTPS port 990 |
-| Async runtime | Tauri 2 on Tokio — `rumqttc` on dedicated async task; bridge snapshots to sync code via `tokio::sync::watch` channel |
+| MQTT | [`rumqttc`](https://crates.io/crates/rumqttc) |
+| TLS identity | Set SNI / server name to the **serial**. Prefer trusting Bambu’s published device CA. Also pin the leaf SHA-256 on first successful connect and show that fingerprint in the printer dialog |
+| rustls caveat | A1-class printers have been observed to present an **X.509 version 1** certificate. rustls/webpki rejects v1 (`UnsupportedCertVersion`). The Bambu TLS config needs a verifier that can accept that pinned leaf. Do **not** turn certificate checks off for the whole process, and do not reuse that verifier for the app updater |
+| FTPS | Implicit TLS, port 990, passive mode. The data connection uses a separate high port, so a firewall rule for 990 alone is not enough. Open the data channel TLS handshake **after** the `150` reply. Prefer `PROT P`. Some A1 firmware hangs on a protected data channel; fall back to `PROT C` only for that printer and record it on the profile. Reuse the control connection’s TLS session on the data connection when the server requires it |
+| FTPS crate | Evaluate [`suppaftp`](https://crates.io/crates/suppaftp) on the Windows MSVC CI build in the FTPS PR. The passive-port and `150` timing issues matter more than the crate name |
+| Runtime | One async task per printer. Snapshots cross to command handlers through a watch channel |
 
-**Example MQTT options sketch:**
-
-```rust
-// Pseudocode — implement in bambu_lan.rs
-MqttOptions::new(client_id, host, 8883)
-  .set_credentials("bblp", access_code)
-  .set_transport(Transport::tls_with_config(tls_config))
-```
-
-Parse JSON payloads into `BambuReport` struct; map `gcode_state`, `mc_percent`, `mc_remaining_time`, `subtask_name`, `ams` blocks per OpenBambu field list.
+After FTPS upload, compare remote size with the local size before sending the start command.
 
 ### 3.4 A1-specific notes
 
-- **Nozzle:** Store “0.4 mm HF” in `printers.notes` or profile JSON for display; no API field.
-- **Camera:** Optional future — MJPEG-like stream port **6000**, not needed for lifecycle.
-- **AMS:** If present, parse AMS status array for filament color/type in snapshot.
+- Store “0.4 mm HF” in `profile_json` for display.
+- Camera stays out of Phase 1 and 2.
+- AMS Lite is optional. If `ams` is absent, the snapshot has no tray list.
+- SSDP discovery (UDP 2021) may pre-fill IP and serial. Manual IP entry is required either way. Discovery is not part of the first monitoring PR.
 
 ---
 
-## 4. Elegoo Centauri Carbon — Moonraker / Klipper
+## 4. Elegoo Centauri Carbon — Moonraker
 
-### 4.1 Deployment assumptions
+This backend talks to **Moonraker**. It applies only after Jason’s custom Klipper install is reachable. Stock Centauri software is not Moonraker.
 
-Jason runs **custom Klipper** with **Moonraker** on the printer or a host on the LAN.
+### 4.1 Deployment
 
-| Setting | Typical value | Notes |
+| Setting | Default | Notes |
 | --- | --- | --- |
-| Base URL | `http://centauri.local:7125` or reverse proxy `http://192.168.x.x:80` | Spec asks user to confirm host + port |
-| TLS | Often **HTTP** on LAN | Support optional `https` if reverse proxy |
-| Auth | `X-Api-Key` header and/or Moonraker `trusted_clients` for JSON-RPC over WebSocket |
+| Base URL | `http://<lan-ip>:7125` | Moonraker’s default port. Port 80 only if a reverse proxy is actually in front |
+| TLS | HTTP on the LAN unless the proxy terminates TLS | `https` / `wss` optional |
+| Auth | `trusted_clients` includes the PC, **or** API key | Untrusted HTTP calls send `X-Api-Key`. Browser-style WebSocket clients that cannot set headers use a oneshot token; the Rust client can send the key on identify instead |
 
-Discover: `GET /server/info`, `GET /printer/objects/query?print_stats&extruder&heater_bed&display_status`.
+Connection test: `GET /server/info`, then `GET /printer/info`. If Klippy is `shutdown` or `error`, show that state and do not offer Start.
 
-### 4.2 REST endpoints (Phase 2)
+Moonraker must listen on the LAN address. A localhost-only bind is a printer-side config fix, documented in the wiki, not worked around by the app.
 
-| Action | Method | Path |
-| --- | --- | --- |
-| Upload | `POST` | `/server/files/upload` (path=`gcodes/…`) |
-| Start | `POST` | `/printer/print/start` `{"filename":"…"}` |
-| Pause | `POST` | `/printer/print/pause` |
-| Resume | `POST` | `/printer/print/resume` |
-| Cancel | `POST` | `/printer/print/cancel` |
-| File list | `GET` | `/server/files/list?root=gcodes` |
+### 4.2 REST (Phase 2)
 
-Use **library file path** → stream bytes from `contained_library_file` (same containment rules as `open.rs`).
+| Action | Request |
+| --- | --- |
+| Upload | `POST /server/files/upload` as `multipart/form-data`. Fields: `file`, `root=gcodes`, optional `path` for a subdirectory, optional `checksum` (SHA-256). Success is **201**. `path` is **not** `gcodes/...`; the gcode root is the `root` field |
+| Start | `POST /printer/print/start?filename=<name relative to the gcode folder>` |
+| Pause / resume / cancel | `POST /printer/print/pause`, `/printer/print/resume`, `/printer/print/cancel` |
+| List | `GET /server/files/list?root=gcodes` |
 
-### 4.3 WebSocket (Phase 1 live updates)
+Read upload bytes through `contained_library_file` in `src-tauri/src/commands/open.rs`, the same containment check used for Open.
 
-Connect `ws://host:7125/websocket` (or `wss://`), JSON-RPC:
+Do not set upload `print=true` in v1. Start is a separate call so the UI can show “uploaded, start failed.”
 
-- `printer.objects.subscribe` with objects: `print_stats`, `extruder`, `heater_bed`, `display_status`, optional `idle_timeout`.
-- Handle `notify_status_update` → map to `PrinterSnapshot`.
+### 4.3 WebSocket (Phase 1)
 
-**Rust crates:**
+1. Connect `ws://<host>:<port>/websocket`.
+2. If the client is not trusted, call JSON-RPC `server.connection.identify` with `api_key` (and client name/version/type).
+3. Call `printer.objects.subscribe`. The **response** is the initial snapshot (`eventtime`, `status`).
+4. Apply later `notify_status_update` messages. `params[0]` contains **only changed fields**. Merge them into the cached objects. `params[1]` is Klipper’s monotonic event time, not a Unix timestamp.
+
+Subscribe at least:
+
+```json
+{
+  "print_stats": null,
+  "virtual_sdcard": ["progress", "is_active", "file_path"],
+  "display_status": ["progress", "message"],
+  "extruder": ["temperature", "target"],
+  "heater_bed": ["temperature", "target"],
+  "webhooks": ["state", "state_message"]
+}
+```
+
+`print_stats` has **no** `progress` field. A query string helper `GET /printer/objects/query?print_stats&extruder&heater_bed` is fine for a one-shot test. The live path is the WebSocket subscription.
+
+Reconnect with backoff. After reconnect, subscribe again and replace the cache from the subscribe response.
 
 | Crate | Role |
 | --- | --- |
-| [`reqwest`](https://crates.io/crates/reqwest) | REST upload/start (json + multipart) |
-| [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite) | WebSocket client |
-| `serde_json` | Already in project |
+| [`reqwest`](https://crates.io/crates/reqwest) | REST, JSON, multipart |
+| [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite) | WebSocket |
+| `serde_json` | Already in the project |
 
-Reconnect with exponential backoff; surface `offline` in UI.
+### 4.4 Centauri risks
 
-### 4.4 Centauri-specific risks
-
-- Custom Klipper macro names may differ; **start print** must use standard Moonraker contract.
-- Large gcode upload over Wi‑Fi may need progress UI (reuse disk-op progress pattern).
-- If Moonraker binds localhost only, app cannot reach from PC — user must fix bind address (documentation only).
+- Start, pause, and cancel use the standard Moonraker print endpoints, not custom macro names. Macros may still wrap those endpoints on the printer; if start returns an error, show Klippy’s message.
+- Progress without M73 in the sliced file is file-byte progress. The UI labels remaining time as unknown rather than inventing a countdown from byte position.
+- Large uploads need a progress indicator. Reuse the existing disk-operation progress pattern.
 
 ---
 
-## 5. Shared printer abstraction, storage, security
+## 5. Shared abstraction, storage, security
 
-### 5.1 `PrinterBackend` trait (Rust)
+### 5.1 `PrinterBackend`
 
 ```rust
 pub enum PrinterKind { BambuLan, Moonraker }
 
-pub struct PrinterSnapshot { /* normalized fields §2 */ }
+pub struct PrinterSnapshot { /* normalized fields in §2.1; times in seconds */ }
 
 #[async_trait::async_trait]
 pub trait PrinterBackend: Send {
     fn id(&self) -> i64;
     async fn connect(&mut self) -> Result<(), PrinterError>;
     async fn disconnect(&mut self);
-    async fn snapshot(&self) -> PrinterSnapshot;
+    fn snapshot(&self) -> PrinterSnapshot;
     async fn subscribe(&mut self, tx: watch::Sender<PrinterSnapshot>) -> Result<(), PrinterError>;
-    // Phase 2:
+    // Phase 2
     async fn upload_job(&self, local_path: &Path, remote_name: &str) -> Result<(), PrinterError>;
     async fn start_print(&self, remote_name: &str) -> Result<(), PrinterError>;
     async fn pause_print(&self) -> Result<(), PrinterError>;
+    async fn resume_print(&self) -> Result<(), PrinterError>;
     async fn cancel_print(&self) -> Result<(), PrinterError>;
-    fn capabilities(&self) -> PrinterCapabilities; // read_only, upload, control
+    fn capabilities(&self) -> PrinterCapabilities; // monitor, upload, control
 }
 ```
 
-Implementations: `BambuLanBackend`, `MoonrakerBackend`. Factory from `printers` DB row + secrets.
+`BambuLanBackend` and `MoonrakerBackend` are built from a `printers` row plus a secret loaded through `CredentialStore`. `PrinterManager` starts in Tauri `setup`, one task per enabled printer.
 
-**Manager:** `PrinterManager` in Tauri `setup` spawns one task per enabled printer; pauses when app locked/sleep optional v2.
+Phase 2 commands are refused when `capabilities().control` is false. The Bambu backend sets that only after Developer Mode is confirmed or the write probe succeeds.
 
-### 5.2 SQLite `printers` table
+### 5.2 Storage
 
-```sql
-CREATE TABLE printers (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  kind TEXT NOT NULL,  -- 'bambu_lan' | 'moonraker'
-  host TEXT NOT NULL,
-  port INTEGER NOT NULL,  -- 8883 mqtt, 7125 moonraker, or 990 ftps auxiliary
-  serial TEXT NOT NULL DEFAULT '',
-  api_username TEXT NOT NULL DEFAULT 'bblp',
-  credential_key TEXT NOT NULL,  -- keyring entry name, NOT the secret
-  cert_fingerprint TEXT NOT NULL DEFAULT '',
-  enabled INTEGER NOT NULL DEFAULT 1,
-  profile_json TEXT NOT NULL DEFAULT '{}'  -- nozzle, build volume, notes
-);
-```
+Printer rows live in `library.db` (schema in §2.1). Do not duplicate host or serial into `settings.json`.
 
-Non-secret defaults (host, name, serial) may mirror into `settings.json` under `printers: []` **only as ids** or stay DB-only; **prefer DB-only** to keep one source of truth.
+`credential_key` is the keyring entry name, for example `3DFileLibrary/printer/{id}/access_code`. The secret itself is not a column.
 
-### 5.3 Credential storage (public repo safety)
+### 5.3 Credentials
 
-| Secret | Store | Never |
+| Secret | Store | Must not appear in |
 | --- | --- | --- |
-| Bambu Access Code | Windows Credential Manager via [`keyring`](https://crates.io/crates/keyring) entry `3DFileLibrary/printer/{id}/access_code` | `settings.json`, `library.db`, logs, PR artifacts |
-| Moonraker API key | Same pattern `…/api_key` | Plaintext export |
+| Bambu access code | Windows Credential Manager through the [`keyring`](https://crates.io/crates/keyring) crate | `settings.json`, `library.db`, `debug.log`, backups, test fixtures, git |
+| Moonraker API key | Same, `…/api_key` | Same |
 
-**Backup/restore:**
+`export_library_backup` runs `VACUUM INTO` on `library.db` and writes `settings.json`. Both are safe for printer setup only while secrets stay in the credential store. Restore copies the DB, including `credential_key` names. It cannot restore Credential Manager secrets. The printers UI shows “Access code needed” until the user enters it again.
 
-- `export_library_backup` today bundles DB + files — **exclude** `credential_key` resolution; after restore printers show “re-enter access code”.
-- Debug logs: redact MQTT passwords and API keys (extend `debug.log` hygiene).
+Tests inject an in-memory `CredentialStore`. CI never opens the real credential store and never needs a printer.
 
-**CI:** Unit tests use injected `CredentialStore` trait with in-memory fake; no real secrets.
+If the credential store is unavailable, printer setup fails with a clear error. There is no plaintext fallback file.
 
-### 5.4 Tauri commands (sketch)
+### 5.4 Commands
 
 | Command | Phase |
 | --- | --- |
 | `list_printers`, `upsert_printer`, `delete_printer`, `test_printer_connection` | 0 |
-| `printer_snapshots` (bulk read) | 1 |
-| `send_file_to_printer`, `printer_pause`, `printer_cancel` | 2 |
-| `set_print_status` (manual lifecycle) | 1 |
+| `printer_snapshots`, `set_print_status` | 1 |
+| `send_file_to_printer`, `printer_pause`, `printer_resume`, `printer_cancel` | 2 |
 
-Frontend: `src/api.ts` mirrors; types in `src/types.ts`.
+`src/api.ts` and `src/types.ts` mirror these. `send_file_to_printer` takes a catalog `fileId`, not a path from the page.
 
-### 5.5 Hooking print lifecycle + log
+### 5.5 Lifecycle hookup
 
 ```
-PrinterBackend.subscribe
-    → PrinterManager coalesce
-    → PrintLifecycleService::on_snapshot(printer_id, snap)
-         → db::print_log / files.print_status / printer_jobs
-    → emit library-changed (PrintStatus) + printer-status
+backend subscribe
+  → merge deltas into PrinterSnapshot (seconds, 0–100 or 0–1 normalized once)
+  → PrintLifecycleService
+       → printer_jobs, files.print_status, print_log
+  → emit printer-status and library-changed
 ```
 
-**File ↔ job linking UI (Phase 1):** When starting monitoring, optional “Link current job to file…” if basename match is ambiguous.
+Phase 1 can show an unlinked job. The user can link it to a file. Phase 2 creates the link at send time, so matching does not depend on the filename.
 
 ---
 
-## 6. Effort, risks, testing strategy
+## 6. Effort, risks, testing
 
-### 6.1 Suggested PR breakdown (implementation after this spec merges)
+### 6.1 Implementation PRs
+
+These are separate from this docs PR. No production code lands until Jason approves the spec.
 
 | PR | Contents | Depends on |
 | --- | --- | --- |
-| **A** | Print lifecycle schema + manual UI (`Want`…`Failed`, `print_log`) | — |
-| **B** | `printers` table, keyring, printer settings UI, test connection | — |
-| **C** | `PrinterBackend` + `MoonrakerBackend` WS subscribe + Phase 1 UI | A, B |
-| **D** | `BambuLanBackend` MQTT read + mapping | B |
-| **E** | `PrintLifecycleService` automation + file linking | A, C or D |
-| **F** | Moonraker upload/start/pause/cancel | C, A |
-| **G** | Bambu FTPS + MQTT commands + capability detection | D, A |
+| **A** | Migration 5: `printers`, `print_status`, `print_log`, `printer_jobs`. Manual lifecycle UI | — |
+| **B** | Keyring `CredentialStore`, printer settings UI, connection test | A |
+| **C** | `PrinterBackend` + Moonraker WebSocket subscribe, delta merge, Phase 1 printer UI | A, B |
+| **D** | Bambu MQTT read path: TLS/SNI/pin, `pushall`, delta merge, minute-to-second conversion | B |
+| **E** | `PrintLifecycleService`, file linking, print log automation | A, and C or D |
+| **F** | Moonraker upload, start, pause, resume, cancel | C, A |
+| **G** | Bambu FTPS, `project_file` / `gcode_file`, pause/stop, Developer Mode gate | D, A |
 
-Rough relative size: **A** medium, **B** small, **C** medium, **D** medium-large (TLS + JSON), **E** medium, **F** medium, **G** medium-large.
+Relative size: **A** medium, **B** small-to-medium, **C** medium, **D** large (TLS and delta merge), **E** medium, **F** medium, **G** large (FTPS dialect plus control gating).
 
-### 6.2 Main technical risks
+Phase 1 is PRs A–E. Phase 2 is F and G. Moonraker can reach Phase 2 without Bambu Developer Mode.
+
+### 6.2 Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Bambu unsigned commands silently fail without Dev Mode | `capabilities().control == false` + clear UI; Phase 1 still valuable |
-| Job name ≠ library filename | Link table + user prompt; log unlinked jobs |
-| MQTT cert rotation | Re-pin fingerprint flow |
-| Tauri + long-lived MQTT on Windows sleep | Reconnect logic; test laptop sleep |
-| FTPS crate build on `windows-latest` CI | Add crate early in PR G; feature-flag tests |
-| Multi-window lifecycle races | SQLite transactions + `library-changed` |
-| Scope creep into slicing | Reject non-gcode upload; keep Orca/Bambu handoff |
+| Commands silently ignored without Developer Mode | Control flag stays false until confirmation or probe; UI explains LAN Mode vs Developer Mode |
+| `mc_remaining_time` treated as seconds | Convert minutes to seconds in the Bambu adapter; unit test the conversion |
+| Partial MQTT report wipes cached fields | Deep-merge; fixture test with a delta that omits `gcode_state` |
+| `foo.gcode.3mf` classified as a model because `ext` is `3mf` | Classify from the filename and zip contents |
+| Wrong-case serial yields a silent empty subscription | Surface “no reports”; compare serial exactly as entered |
+| rustls rejects the printer’s v1 certificate | Bambu-only verifier with CA trust or pinned leaf |
+| FTPS hangs on the data channel | Passive mode, handshake after `150`, `PROT P` then `PROT C` fallback |
+| Cancel looks like idle | Keep the open log row; close it from `print_error` / explicit cancel |
+| Backup copies `library.db` | Secrets never stored in SQLite |
+| Moonraker byte progress used as a time ETA | Show remaining time only for M73 / Bambu time-based progress |
+| New `library-changed` kind ignored by the frontend | Update `libraryChanged.ts` in the same PR, or emit `files` |
 
-### 6.3 Testing strategy (no physical printers in CI)
+### 6.3 Tests (no printers in CI)
 
-**Rust unit tests (majority):**
+**Rust:**
 
-- Fixture JSON files: `src-tauri/tests/fixtures/bambu/report_idle.json`, `report_printing.json`, `moonraker/notify_status_update.json`.
-- `BambuReport::from_json` → `PrinterSnapshot` mapping.
-- `PrintLifecycleService` state machine: idle→printing→printed; pause; cancel; debounce.
-- Basename matcher: `benchy.gcode` ↔ `Benchy.gcode`.
-- Mock `PrinterBackend` for manager tests.
+- Fixtures: full Bambu `pushall` report, a later delta, `FAILED` + cancel `print_error`, Moonraker subscribe response, `notify_status_update` delta, upload 201 body.
+- `mc_remaining_time: 45` becomes 2700 seconds.
+- Delta merge keeps `gcode_state` when the next report only updates temperatures.
+- Lifecycle: printing → finished; printing → failed; cancel; 3 s debounce; manual-override window; `IDLE` without a new error does not mark Printed.
+- Basename match is case-insensitive and does not pick a winner when two files match.
+- `classify_print_file("part.gcode.3mf")` is machine-ready only when the zip fixture contains `Metadata/plate_1.gcode`. `part.3mf` without that entry is a model. `.stl` and `.bgcode` are rejected for send.
+- Moonraker merge: `print_stats` delta updates `state` and leaves `filename` intact.
+- Upload request builder sets `root=gcodes` and does not put `gcodes/` into `path` unless a subdirectory was chosen.
+- Credential store fake: upsert printer does not write the secret into SQLite.
 
-**TypeScript / Vitest:**
+**TypeScript:**
 
-- Printer sidebar component renders snapshots.
-- File context menu hides **Send to printer** on `stl`.
-- Lifecycle badge in details column when `print_status` set.
+- Printer list renders a snapshot.
+- **Send to printer** is hidden for `.stl` and shown for `.gcode`.
+- Lifecycle label appears when `printStatus` is set.
+- `mergeLibraryChangeKinds` covers any new kind in the same PR that adds it.
 
-**Integration:** Manual QA checklist on Jason’s A1 + Centauri (document in PR template).
+**Manual QA** on the A1 and the Centauri, recorded in the implementation PR: LAN Mode read path, Developer Mode start/pause/cancel, Moonraker subscribe and upload.
 
-**Coverage targets:** Same as repo norms — **80%+** Vitest gates on touched TS; `cargo test --lib`; **graph-coverage** on each implementation PR with gaps closed.
-
-**Docs-only PR:** graph-coverage N/A.
-
----
-
-## 7. UI / UX sketches (concise)
-
-- **File context menu:** **Send to printer…** (Phase 2, eligible exts); **Mark as Want to print** (Phase 1).
-- **Inspector:** Print status dropdown + last 5 `print_log` rows for selected file.
-- **Printers pane:** Card per printer with temps, progress, job name link → file if resolved.
-- **Errors:** Toast via existing `setError` pattern; never dump stack traces with secrets.
+Coverage stays at the repo gates: Vitest 80%+ on touched frontend, `cargo test --lib`, and graph-coverage on each code PR. This docs PR does not run graph-coverage.
 
 ---
 
-## 8. Open questions with recommended defaults
+## 7. UI sketch
+
+- File menu: **Mark as want to print** in Phase 1. **Send to printer…** in Phase 2 for eligible files only.
+- Inspector: lifecycle control and the last print-log rows for the selected file.
+- Printers: one card per printer with state, temperatures, job name, and a link to the matched file.
+- Errors use the existing `setError` path. Messages never include the access code or API key.
+
+---
+
+## 8. Open questions and recommended defaults
 
 | # | Question | Recommended default |
 | --- | --- | --- |
-| 1 | **A1 firmware today:** LAN-only + Dev Mode enabled? | Assume **LAN-only yes**, **Dev Mode yes** for Jason (needed for Phase 2). Phase 1 ships without Dev Mode requirement. Document how to check on printer screen. |
-| 2 | **Centauri Moonraker URL** | `http://<static LAN IP>:7125`; no reverse proxy until Jason says otherwise. API key in Moonraker `moonraker.conf`. |
-| 3 | **Priority: monitoring vs upload** | **Phase 1 first** (monitor + auto lifecycle), then Phase 2. Delivers value even if Dev Mode deferred. |
-| 4 | **Print lifecycle before printers** | **Ship PR A** (manual lifecycle) in parallel with printer registry **B** if needed; automation **E** requires both. |
-| 5 | **Slicer handoff vs in-app slice** | **Keep external slicers** only; no embedded Orca. Optional button **Open in Bambu Studio** before **Send** on 3mf. |
-| 6 | **Link job to file** | Auto basename match; if multiple hits, picker dialog. Default **case-insensitive** match on `*.gcode` / `*.gcode.3mf`. |
-| 7 | **Failed vs cancelled** | User setting: treat cancel as **Failed** vs separate outcome `cancelled` in log only (default: `cancelled` in log, file status **Failed**). |
-| 8 | **Multiple printers** | Support **N** printers from day one in schema; Jason has 2. |
-| 9 | **Bambu .3mf upload** | Phase 2: support **Bambu sliced 3mf** when FTPS accepts; raw 3mf → error with “slice first”. |
-| 10 | **Resin files on Centauri** | Out of scope; Centauri integration is **FDM gcode** only. |
+| 1 | Is the A1 on LAN Only Mode, and is Developer Mode on? | Enable **LAN Only Mode** before Phase 1. Enable **Developer Mode** before Phase 2. Phase 1 does not wait on Developer Mode. |
+| 2 | Centauri Moonraker URL and auth? | `http://<static LAN IP>:7125`. Put the PC in Moonraker `trusted_clients`, or store an API key in Credential Manager. Confirm the custom Klipper install is what is actually running. |
+| 3 | Monitoring before upload and start? | **Yes. Phase 1 first**, then Phase 2. |
+| 4 | Lifecycle schema before printer networking? | **Yes. PR A first**, including the `printers` table so foreign keys are valid. Registry UI and keyring follow in PR B. |
+| 5 | In-app slicing? | **No.** Open Bambu Studio or OrcaSlicer, then send a sliced file. |
+| 6 | How to link a running job to a library file? | Phase 2 send creates the link. Phase 1 uses a case-insensitive basename match and asks when more than one file matches. |
+| 7 | Cancelled print: Failed or a separate file status? | File status **Failed**. Log outcome **cancelled**. |
+| 8 | How many printers? | Schema allows many. Jason has two. |
+| 9 | Which Bambu files can be sent? | Sliced `.gcode.3mf` / sliced `.3mf` via `project_file`. Plain `.gcode` via `gcode_file` after a hardware check. Raw model `.3mf` is rejected. |
+| 10 | Stock Centauri firmware? | **Out of scope.** Moonraker backend only. |
+| 11 | Remaining time on the Centauri? | Show it only when the job reports M73 progress. Otherwise show elapsed time and percent, and leave remaining blank. |
 
 ---
 
 ## 9. References
 
-- [Bambu authorization blog (2025)](https://blog.bambulab.com/firmware-update-introducing-new-authorization-control-system-2/)
-- [OpenBambu LAN protocols](https://wiki.openbambu.org/reference/lan-protocols)
+- [Bambu authorization control](https://blog.bambulab.com/firmware-update-introducing-new-authorization-control-system-2/)
 - [Bambu Developer Mode](https://wiki.bambulab.com/en/knowledge-sharing/enable-developer-mode)
-- [Moonraker API](https://moonraker.readthedocs.io/en/latest/web_api.html)
-- In-repo: `docs/plans/downloads-folder.md` (pattern for planning docs), `docs/PLAN.md` (implementation constraints)
+- [OpenBambu LAN protocols](https://wiki.openbambu.org/reference/lan-protocols)
+- [OpenBambu MQTT commands](https://github.com/Doridian/OpenBambuAPI/blob/main/mqtt.md)
+- [Moonraker printer API](https://moonraker.readthedocs.io/en/latest/external_api/printer/)
+- [Moonraker file upload](https://moonraker.readthedocs.io/en/latest/external_api/file_manager/)
+- [Moonraker authorization](https://moonraker.readthedocs.io/en/latest/external_api/authorization/)
+- In-repo: `src-tauri/src/names.rs` (`extension_of`), `src-tauri/src/backup.rs`, `src-tauri/src/db/schema.rs`, `src/lib/libraryChanged.ts`
 
 ---
 
-## 10. Implementation checklist (for future PRs)
+## 10. Checklist for later implementation PRs
 
 - [ ] Jason approves this spec
-- [ ] PR A–G per §6.1
-- [ ] Manual QA on A1 (read + control) and Centauri Moonraker
-- [ ] Wiki page **Printers** (user-facing setup steps)
-- [ ] `/review-bugbot` on each code PR per team habit
+- [ ] PRs A–G in §6.1
+- [ ] Manual QA on the A1 and the Centauri Moonraker host
+- [ ] Wiki page for printer setup, including LAN Only Mode and Developer Mode
+- [ ] `/review-bugbot` on each code PR, or a manual review if Bugbot is unavailable
+
+---
+
+## 11. Corrections made in review
+
+These were wrong or missing in the first draft of this spec:
+
+- `mc_remaining_time` is minutes, not seconds.
+- Moonraker `print_stats` has no `progress`. Progress is `display_status.progress` or `virtual_sdcard.progress`, both 0.0–1.0.
+- Moonraker durations are elapsed seconds. Remaining time is not a native field.
+- Upload uses form fields `root` and optional `path`. `path=gcodes/...` was the wrong shape.
+- WebSocket subscribe returns the initial state; `notify_status_update` is a partial merge. Untrusted sockets must identify.
+- `.bgcode` is Prusa binary gcode, not a Bambu format.
+- `extension_of` stores `gcode.3mf` as `3mf`, so send eligibility cannot use `ext` alone.
+- Backup vacuums the entire `library.db`. Secrets must stay out of SQLite, not merely out of the export UI.
+- `print_log` cannot reference `printers` before that table exists. Current schema version is 4; the next is 5.
+- A new `library-changed` kind must be added to the TypeScript union in the same change.
+- A1 TLS needs the serial as the certificate name, and rustls may reject the printer’s X.509 v1 certificate.
+- FTPS needs passive data ports, a post-`150` data handshake, and a possible `PROT C` fallback on A1 firmware.
+- A1 reports are deltas and need `pushall` plus a merge. The serial is case-sensitive.
+- LAN print `task_id` `"0"` is not a job id.
+- Developer Mode is not visible as a `fun` flag on A1/P1.
+- The Centauri Carbon has no resin mode. Stock firmware is not Moonraker.
+- Phase 1 Bambu monitoring needs LAN Mode and the access code. It does not need Developer Mode.
