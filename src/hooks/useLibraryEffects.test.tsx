@@ -94,6 +94,7 @@ const actions: Actions = {
   showAbout: () => undefined,
   openTagColors: () => undefined,
   openExternalPrograms: () => undefined,
+  openPrinters: () => undefined,
   setDownloadsFolder: () => undefined,
   openNewWindow: () => undefined,
 };

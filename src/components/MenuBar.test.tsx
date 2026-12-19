@@ -90,6 +90,7 @@ describe("MenuBar", () => {
         showAbout: vi.fn(),
         openTagColors: vi.fn(),
         openExternalPrograms: vi.fn(),
+        openPrinters: vi.fn(),
         setDownloadsFolder: vi.fn(),
         openNewWindow: vi.fn(),
       },
@@ -122,6 +123,7 @@ describe("MenuBar", () => {
     byText("About")?.action?.();
     byText("Tag color…")?.action?.();
     byText("External programs…")?.action?.();
+    byText("Printers…")?.action?.();
     byText("Dark")?.action?.();
     byText("Light")?.action?.();
     byText("Medium")?.action?.();
@@ -142,6 +144,7 @@ describe("MenuBar", () => {
     expect(actions.current.showAbout).toHaveBeenCalled();
     expect(actions.current.openTagColors).toHaveBeenCalled();
     expect(actions.current.openExternalPrograms).toHaveBeenCalled();
+    expect(actions.current.openPrinters).toHaveBeenCalled();
     expect(actions.current.setTheme).toHaveBeenCalledWith("dark");
     expect(actions.current.setTheme).toHaveBeenCalledWith("light");
     expect(actions.current.setGrid).toHaveBeenCalledWith("large");

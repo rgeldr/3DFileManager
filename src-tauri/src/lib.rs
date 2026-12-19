@@ -16,6 +16,7 @@ mod relocate;
 mod rescan;
 mod settings;
 mod downloads;
+mod printers;
 mod updater_version;
 
 use std::fs::{self, OpenOptions};
@@ -42,6 +43,7 @@ include!("commands/thumbs.rs");
 include!("commands/open.rs");
 include!("commands/downloads.rs");
 include!("commands/windows.rs");
+include!("commands/printers.rs");
 
 pub fn run() {
     let mut builder = tauri::Builder::default()
@@ -77,6 +79,9 @@ pub fn run() {
                 allow_asset_scope(app.handle(), PathBuf::from(&root).as_path());
             }
             allow_asset_scope(app.handle(), &dir.join("thumbs"));
+            let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
+                crate::printers::secret::OsSecretStore::new(),
+            ));
             let state = AppState {
                 db: Arc::new(Mutex::new(db)),
                 thumbs: Arc::new(Mutex::new(thumbs)),
@@ -85,6 +90,7 @@ pub fn run() {
                 disk_running: AtomicBool::new(false),
                 last_recycle_paths: Mutex::new(Vec::new()),
                 last_recycle_roots: Mutex::new(Vec::new()),
+                printer_secrets,
             };
             hash_pass::spawn_hash_pass_if_needed(app.handle().clone(), state.db.clone());
             app.manage(state);
@@ -159,7 +165,12 @@ pub fn run() {
             list_downloads,
             text_preview,
             debug_log,
-            open_new_window
+            open_new_window,
+            list_printers,
+            set_printers,
+            set_printer_secret,
+            clear_printer_secret,
+            test_printer_connection
         ])
         .run(tauri::generate_context!())
         .expect("error while running 3D File Library");

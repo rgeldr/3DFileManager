@@ -1,0 +1,112 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LibraryModel } from "../../hooks/useLibrary";
+import type { PrinterConfig, PrinterListItem } from "../../types";
+import { PrintersDialog } from "./PrintersDialog";
+import { defaultPrinterConfig, validatePrinterDraft } from "../../lib/printerForm";
+
+const listPrinters = vi.fn<() => Promise<PrinterListItem[]>>();
+const setPrinters = vi.fn<(printers: PrinterConfig[]) => Promise<PrinterConfig[]>>();
+const setPrinterSecret = vi.fn<(id: string, secret: string) => Promise<void>>();
+const clearPrinterSecret = vi.fn<(id: string) => Promise<void>>();
+const testPrinterConnection = vi.fn<(id: string) => Promise<{ ok: boolean; message: string }>>();
+
+vi.mock("../../api", () => ({
+  api: {
+    listPrinters: () => listPrinters(),
+    setPrinters: (printers: PrinterConfig[]) => setPrinters(printers),
+    setPrinterSecret: (id: string, secret: string) => setPrinterSecret(id, secret),
+    clearPrinterSecret: (id: string) => clearPrinterSecret(id),
+    testPrinterConnection: (id: string) => testPrinterConnection(id),
+  },
+}));
+
+afterEach(() => {
+  cleanup();
+  listPrinters.mockReset();
+  setPrinters.mockReset();
+  setPrinterSecret.mockReset();
+  clearPrinterSecret.mockReset();
+  testPrinterConnection.mockReset();
+});
+
+function app(overrides: Partial<LibraryModel> = {}) {
+  const calls = {
+    setPrintersOpen: vi.fn(),
+    setError: vi.fn(),
+    setToast: vi.fn(),
+  };
+  const model = {
+    printersOpen: true,
+    ...calls,
+    ...overrides,
+  } as unknown as LibraryModel;
+  return { model, calls };
+}
+
+describe("PrintersDialog", () => {
+  it("renders nothing when closed", () => {
+    const { model } = app({ printersOpen: false });
+    const view = render(<PrintersDialog app={model} />);
+    expect(view.container.textContent).toBe("");
+  });
+
+  it("lists printers when open", async () => {
+    listPrinters.mockResolvedValue([
+      {
+        ...defaultPrinterConfig("moonraker"),
+        id: "p-centauri",
+        name: "Centauri",
+        host: "10.0.0.2",
+        hasSecret: false,
+      },
+    ]);
+    const { model } = app();
+    render(<PrintersDialog app={model} />);
+    expect(await screen.findByText("Centauri")).toBeTruthy();
+  });
+
+  it("adds a Bambu printer row and saves after host is set", async () => {
+    listPrinters.mockResolvedValue([]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Bambu A1/i }));
+    expect(await screen.findByLabelText(/Host or IP/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Host or IP/i), { target: { value: "192.168.1.10" } });
+    fireEvent.change(screen.getByLabelText(/Serial number/i), { target: { value: "01ABCDEF" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPrinters).toHaveBeenCalled());
+    const saved = setPrinters.mock.calls.at(-1)?.[0] ?? [];
+    expect(saved.some((row) => row.kind === "bambuLan" && row.host === "192.168.1.10")).toBe(true);
+    expect(calls.setError).not.toHaveBeenCalled();
+  });
+
+  it("runs test connection and shows toast", async () => {
+    const row: PrinterListItem = {
+      ...defaultPrinterConfig("moonraker"),
+      id: "p1",
+      name: "MK",
+      host: "10.0.0.3",
+      hasSecret: true,
+    };
+    listPrinters.mockResolvedValue([row]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    testPrinterConnection.mockResolvedValue({ ok: true, message: "TCP port 7125 is reachable." });
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await screen.findByText("MK");
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(testPrinterConnection).toHaveBeenCalledWith("p1"));
+    expect(calls.setToast).toHaveBeenCalledWith("TCP port 7125 is reachable.");
+  });
+
+  it("validatePrinterDraft guards Bambu serial when host is set", () => {
+    const printer = defaultPrinterConfig("bambuLan");
+    printer.host = "1.2.3.4";
+    expect(validatePrinterDraft(printer)).toMatch(/serial/i);
+    printer.serial = "01ABCDEF";
+    expect(validatePrinterDraft(printer)).toBeNull();
+  });
+});

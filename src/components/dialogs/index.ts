@@ -5,6 +5,7 @@ export { CreatorDialog } from "./CreatorDialog";
 export { AboutDialog } from "./AboutDialog";
 export { TagColorDialog } from "./TagColorDialog";
 export { ExternalProgramsDialog } from "./ExternalProgramsDialog";
+export { PrintersDialog } from "./PrintersDialog";
 export { DragFailureDialog } from "./DragFailureDialog";
 export { NamePromptDialog } from "./NamePromptDialog";
 export { DeleteFolderDialog } from "./DeleteFolderDialog";

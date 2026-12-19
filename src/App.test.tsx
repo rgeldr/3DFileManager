@@ -172,6 +172,7 @@ vi.mock("./components/UpdateBanner", () => ({
 vi.mock("./components/dialogs", () => ({
   AboutDialog: () => null,
   ExternalProgramsDialog: () => null,
+  PrintersDialog: () => null,
   TagColorDialog: () => null,
   CreatorDialog: () => null,
   DeleteFolderDialog: () => null,

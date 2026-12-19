@@ -156,4 +156,13 @@ export const api = {
   revealFile: (fileId: number) => invoke<void>("reveal_file", { fileId }),
   textPreview: (fileId: number) => invoke<string>("text_preview", { fileId }),
   openNewWindow: () => invoke<string>("open_new_window"),
+  listPrinters: () => invoke<import("./types").PrinterListItem[]>("list_printers"),
+  setPrinters: (printers: import("./types").PrinterConfig[]) =>
+    invoke<import("./types").PrinterConfig[]>("set_printers", { printers }),
+  setPrinterSecret: (printerId: string, secret: string) =>
+    invoke<void>("set_printer_secret", { printerId, secret }),
+  clearPrinterSecret: (printerId: string) =>
+    invoke<void>("clear_printer_secret", { printerId }),
+  testPrinterConnection: (printerId: string) =>
+    invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
 };

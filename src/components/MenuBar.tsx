@@ -83,6 +83,7 @@ export function MenuBar(s: {
               await Submenu.new({ text: "Theme", items: [dark, light] }),
               await MenuItem.new({ text: "Tag color…", action: () => actions.current.openTagColors() }),
               await MenuItem.new({ text: "External programs…", action: () => actions.current.openExternalPrograms() }),
+              await MenuItem.new({ text: "Printers…", action: () => actions.current.openPrinters() }),
             ],
           }),
           await Submenu.new({
