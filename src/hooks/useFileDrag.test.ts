@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { useFileDrag } from "./useFileDrag";
@@ -25,6 +25,7 @@ vi.mock("../debugLog", () => ({
 }));
 
 afterEach(() => {
+  cleanup();
   startDrag.mockReset();
   prepareDragPaths.mockReset();
   moveFiles.mockReset();
@@ -489,5 +490,15 @@ describe("useFileDrag", () => {
     await waitFor(() => expect(startDrag).toHaveBeenCalled());
     expect(state.onMoveFolder).not.toHaveBeenCalled();
     tile.remove();
+  });
+
+  it("does not prefetch after unmount when the drag mock is cleared", async () => {
+    prepareDragPaths.mockResolvedValue({ paths: ["/tmp/a.stl"], skipped: [], reports: [] });
+    const state = bag();
+    const { unmount } = renderHook(() => useFileDrag(state));
+    unmount();
+    prepareDragPaths.mockReset();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(prepareDragPaths).not.toHaveBeenCalled();
   });
 });
