@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use super::config::build_mcp_client_config;
-use super::jsonrpc::handle_json_rpc;
+use super::jsonrpc::{handle_json_rpc, handle_mcp_post, McpPostResult};
 use super::security::{accept_loopback_host, accept_origin, is_sha256_hex};
 use super::controller::McpRuntimeStatus;
 use super::server::{serve_loopback, LoopbackServer};
@@ -83,6 +83,17 @@ fn json_rpc_initialize_tools_list_and_unknown_method() {
     let unknown = r#"{"jsonrpc":"2.0","id":3,"method":"nope","params":{}}"#;
     let err: Value = serde_json::from_str(&handle_json_rpc(&host, unknown)).unwrap();
     assert_eq!(err["error"]["code"], -32601);
+    let ping_body = r#"{"jsonrpc":"2.0","id":4,"method":"ping"}"#;
+    let ping: Value = serde_json::from_str(&handle_json_rpc(&host, ping_body)).unwrap();
+    assert_eq!(ping["id"], 4);
+    assert!(ping.get("result").is_some());
+    let modern = r#"{"jsonrpc":"2.0","id":5,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#;
+    let modern_init: Value = serde_json::from_str(&handle_json_rpc(&host, modern)).unwrap();
+    assert_eq!(modern_init["result"]["protocolVersion"], "2025-03-26");
+    assert!(matches!(
+        handle_mcp_post(&host, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
+        McpPostResult::Accepted
+    ));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -200,6 +211,33 @@ fn http_loopback_initialize_rejects_bad_host() {
     let mut origin_denied = String::new();
     bad_origin.read_to_string(&mut origin_denied).unwrap();
     assert!(origin_denied.contains("403"));
+    let mut initialized = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    initialized.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+    let initialized_body = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+    let initialized_request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{initialized_body}",
+        initialized_body.len()
+    );
+    initialized.write_all(initialized_request.as_bytes()).unwrap();
+    let mut initialized_response = String::new();
+    initialized.read_to_string(&mut initialized_response).unwrap();
+    assert!(
+        initialized_response.contains("HTTP/1.1 202") || initialized_response.contains("HTTP/1.0 202"),
+        "{initialized_response}"
+    );
+    let mut get = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    get.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+    let get_request = format!(
+        "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n"
+    );
+    get.write_all(get_request.as_bytes()).unwrap();
+    let mut get_response = String::new();
+    get.read_to_string(&mut get_response).unwrap();
+    assert!(get_response.contains("405"), "{get_response}");
+    assert!(
+        get_response.to_ascii_lowercase().contains("allow: post"),
+        "write_method_not_allowed: {get_response}"
+    );
     let started = std::time::Instant::now();
     let mut server = server;
     server.stop();
