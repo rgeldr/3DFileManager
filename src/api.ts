@@ -167,4 +167,5 @@ export const api = {
     invoke<void>("clear_printer_secret", { printerId }),
   testPrinterConnection: (printerId: string) =>
     invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
+  printerSnapshots: () => invoke<import("./types").PrinterSnapshot[]>("printer_snapshots"),
 };

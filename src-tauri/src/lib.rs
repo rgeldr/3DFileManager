@@ -82,6 +82,7 @@ pub fn run() {
             let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
                 crate::printers::OsSecretStore::new(),
             ));
+            let printer_manager = Arc::new(crate::printers::PrinterManager::new());
             let state = AppState {
                 db: Arc::new(Mutex::new(db)),
                 thumbs: Arc::new(Mutex::new(thumbs)),
@@ -90,10 +91,16 @@ pub fn run() {
                 disk_running: AtomicBool::new(false),
                 last_recycle_paths: Mutex::new(Vec::new()),
                 last_recycle_roots: Mutex::new(Vec::new()),
-                printer_secrets,
+                printer_secrets: printer_secrets.clone(),
+                printer_manager: printer_manager.clone(),
             };
             hash_pass::spawn_hash_pass_if_needed(app.handle().clone(), state.db.clone());
             app.manage(state);
+            printer_manager.restart(
+                app.handle().clone(),
+                dir.clone(),
+                printer_secrets,
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -171,7 +178,8 @@ pub fn run() {
             set_printers,
             set_printer_secret,
             clear_printer_secret,
-            test_printer_connection
+            test_printer_connection,
+            printer_snapshots
         ])
         .run(tauri::generate_context!())
         .expect("error while running 3D File Library");

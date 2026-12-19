@@ -1,6 +1,6 @@
 # Printers
 
-Phase 1 adds printer profiles and connection testing. Live status and remote print control land in later releases. Profiles are stored in `%APPDATA%\3D File Library\printers.json`. Access codes and API keys are stored only in **Windows Credential Manager**, not in the library database or backup.
+Phase 1 adds printer profiles, connection testing, and Moonraker live status. Bambu live status and remote print control land in later updates. Profiles are stored in `%APPDATA%\3D File Library\printers.json`. Access codes and API keys are stored only in **Windows Credential Manager**, not in the library database or backup.
 
 Open **View → Printers…** to add, edit, or remove printers.
 
@@ -75,7 +75,7 @@ If the PC is not trusted, Moonraker expects `X-Api-Key` on HTTP and during WebSo
 5. **Access code or API key** — Moonraker API key if you use key auth; leave blank if your PC is in `trusted_clients`.
 6. **Test connection**.
 
-**Test connection** in Phase 1 checks the secret (when required) and TCP port **7125**. Full `GET /server/info` and live WebSocket status ship with live monitoring.
+**Test connection** calls Moonraker `GET /server/info` and `GET /printer/info` (with `X-Api-Key` when a key is saved). Live WebSocket status starts after the printer is enabled.
 
 ### Troubleshooting (Moonraker)
 
