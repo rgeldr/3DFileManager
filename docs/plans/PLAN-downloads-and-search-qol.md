@@ -2,7 +2,7 @@
 
 Planning only. No application code in this change.
 
-**Status:** not started (plan only). Implementation waits on Jason’s approval (reply **Defaults** on the open questions, or specify overrides).
+**Status:** approved by Jason (2025-12-19). Implementation PR stacks on this plan.
 
 **Global constraints for the implementation PR(s):**
 
@@ -253,37 +253,16 @@ Implementation branch: `cursor/<topic>-8700`. Version bump with `npm run version
 
 ---
 
-## Open questions (reply **Defaults** to accept every default)
+## Decisions (Jason, approved 2025-12-19)
 
-1. **Downloads Delete confirmation** — Confirm “Send to Recycle Bin?” or recycle immediately like library file Delete?  
-   **Default:** Immediate, no confirm.
-
-2. **Downloads Delete label** — **Delete** or **Move to Recycle Bin**?  
-   **Default:** **Delete**. Progress/success text uses the same “Deleting…” / “Deleted…” pattern as library files.
-
-3. **Downloads Delete key** — Bind Delete while the Downloads list is focused?  
-   **Default:** No. Context menu only.
-
-4. **Folder results when tag or type filters are on** — Show name-matching folders?  
-   **Default:** No. Hide folder rows whenever a tag or type filter is active.
-
-5. **Folder results when Creator is set and the query is empty** — Show folders?  
-   **Default:** No. Keep today’s behavior (folders hidden).
-
-6. **Folder results when Creator and a query are both set** — Show name-matching folders?  
-   **Default:** No. Creator filter still hides folder rows.
-
-7. **Cap on folder matches** — Apply `LIBRARY_SEARCH_LIMIT` (5000) to folders?  
-   **Default:** No. List matching folders first; file truncation unchanged.
-
-8. **Match folder name or path** — Name only, or also `relpath` segments?  
-   **Default:** Name only. Row label stays `folder.name`.
-
-9. **Open a folder from search results** — Clear the search text so the folder contents show?  
-   **Default:** Yes. Clear the query only. Leave creator, tags, types, and scope as they are. Double-click remains the open gesture; single click still focuses.
-
-10. **Include the currently open folder in Current-folder search if its own name matches?**  
-    **Default:** No. Descendants only.
+1. **Downloads Delete confirmation** — Recycle immediately (no confirm dialog).
+2. **Context menu label** — **Delete**.
+3. **Downloads Delete key** — **Yes.** `Delete` in the Downloads list recycles the current selection immediately. Honor `isTypingTarget` so typing in search or other inputs does not delete. Block while dialogs or the Downloads context menu are open.
+4. **Folder results with active Tag, File Type, or Creator filters** — **No** folder rows (search-text-only today).  
+   **Future note:** If library folders support tags later, show folder hits when tag filters match those folder tags.
+5. **Cap folder matches at `LIBRARY_SEARCH_LIMIT`** — **No.**
+6. **Match folder name only** (not full path); **descendants only** in Current-folder scope (exclude the currently open folder when only its name matches).
+7. **Clear search query** when opening a folder from search results (**Yes**; leave creator, tags, types, and scope unchanged).
 
 ---
 
@@ -299,7 +278,7 @@ Implementation branch: `cursor/<topic>-8700`. Version bump with `npm run version
 
 ## Implementation PR checklist
 
-- [ ] Jason approves the plan (**Defaults** or edits)
+- [x] Jason approves the plan (2025-12-19)
 - [ ] Failing tests first, then implementation
 - [ ] `npm run test:unit` (80%+ gates)
 - [ ] `cargo test --lib`; rust coverage floors unchanged; no command harness
