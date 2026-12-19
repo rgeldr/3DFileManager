@@ -54,4 +54,18 @@ describe("PrintLogDialog", () => {
     expect(setPrintLogTarget).toHaveBeenCalledWith(null);
     expect(refreshLists).toHaveBeenCalled();
   });
+
+  it("rejects a fractional quantity or duration", () => {
+    const { model, setError } = app();
+    render(<PrintLogDialog app={model} />);
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(setError).toHaveBeenCalledWith("Enter a quantity of at least 1 and a valid date.");
+    expect(logPrintEvent).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Duration (seconds)"), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(setError).toHaveBeenCalledWith("Duration must be a whole number of seconds, zero or greater.");
+    expect(logPrintEvent).not.toHaveBeenCalled();
+  });
 });

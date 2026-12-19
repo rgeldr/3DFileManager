@@ -21,5 +21,7 @@ describe("print status labels", () => {
     expect(printFilterLabel("ever-printed")).toBe("Ever printed");
     expect(printFilterActive("all")).toBe(false);
     expect(printFilterActive("want")).toBe(true);
+    expect(printStatusLabel("custom")).toBe("custom");
+    expect(printFilterLabel("custom")).toBe("custom");
   });
 });

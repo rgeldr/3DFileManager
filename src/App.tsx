@@ -597,6 +597,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
             onPrintChanged={() => {
               void refreshLists().catch((err) => setError(String(err)));
             }}
+            onError={setError}
             onSave={(file, nextTags) => {
               const moving = file.folderId !== selectedFile?.folderId;
               void runDiskOp({

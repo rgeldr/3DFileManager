@@ -92,12 +92,12 @@ export function PrintLogDialog({ app }: { app: LibraryModel }) {
               const qty = Number(quantity);
               const printedAt = Math.floor(new Date(when).getTime() / 1000);
               const durationSecs = duration.trim() === "" ? null : Number(duration);
-              if (!Number.isFinite(qty) || qty < 1 || !Number.isFinite(printedAt)) {
+              if (!Number.isInteger(qty) || qty < 1 || !Number.isFinite(printedAt)) {
                 setError("Enter a quantity of at least 1 and a valid date.");
                 return;
               }
-              if (durationSecs != null && (!Number.isFinite(durationSecs) || durationSecs < 0)) {
-                setError("Duration must be zero or greater.");
+              if (durationSecs != null && (!Number.isInteger(durationSecs) || durationSecs < 0)) {
+                setError("Duration must be a whole number of seconds, zero or greater.");
                 return;
               }
               void (async () => {

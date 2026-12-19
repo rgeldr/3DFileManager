@@ -47,6 +47,7 @@ export function Inspector({
   onDelete,
   onLogPrint,
   onPrintChanged,
+  onError,
   previewHeight,
   onPreviewHeight,
   pinned,
@@ -61,6 +62,7 @@ export function Inspector({
   onDelete: (id: number) => void;
   onLogPrint?: (file: FileRow) => void;
   onPrintChanged?: () => void;
+  onError?: (message: string) => void;
   previewHeight: number;
   onPreviewHeight: (height: number) => void;
   pinned: boolean;
@@ -76,31 +78,44 @@ export function Inspector({
   const split = usePreviewSplitter(previewHeight, onPreviewHeight);
   const previewStyle = { "--preview-height": `${split.displayed}px` } as CSSProperties;
 
-  useEffect(() => {
-    if (!file) return;
-    setSortName(file.sortName);
-    setCreator(file.creator);
-    setNotes(file.notes);
-    setFolderId(file.folderId == null ? "root" : String(file.folderId));
-    setTags(file.tags);
-    setTagText("");
-  }, [file]);
+  const fileId = file?.id ?? null;
+  const fileSortName = file?.sortName ?? "";
+  const fileCreator = file?.creator ?? "";
+  const fileNotes = file?.notes ?? "";
+  const fileFolderId = file?.folderId ?? null;
+  const fileTagsKey = file?.tags.join("\0") ?? "";
+  const filePrintStatus = file?.printStatus ?? "";
+  const filePrintCount = file?.printCount ?? 0;
+  const fileLastPrintedAt = file?.lastPrintedAt ?? null;
 
   useEffect(() => {
-    if (!file) {
+    if (fileId == null) return;
+    setSortName(fileSortName);
+    setCreator(fileCreator);
+    setNotes(fileNotes);
+    setFolderId(fileFolderId == null ? "root" : String(fileFolderId));
+    setTags(fileTagsKey === "" ? [] : fileTagsKey.split("\0"));
+    setTagText("");
+  }, [fileId, fileSortName, fileCreator, fileNotes, fileFolderId, fileTagsKey]);
+
+  useEffect(() => {
+    if (fileId == null) {
       setPrintEvents([]);
       return;
     }
     let cancelled = false;
-    void api.listPrintEvents(file.id).then((rows) => {
+    void api.listPrintEvents(fileId).then((rows) => {
       if (!cancelled) setPrintEvents(rows);
-    }).catch(() => {
-      if (!cancelled) setPrintEvents([]);
+    }).catch((err: unknown) => {
+      if (!cancelled) {
+        setPrintEvents([]);
+        onError?.(String(err));
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [file]);
+  }, [fileId, filePrintStatus, filePrintCount, fileLastPrintedAt, onError]);
 
   const pinButton = (
     <button
@@ -241,7 +256,7 @@ export function Inspector({
             value={file.printStatus}
             onChange={(event) => {
               const status = event.target.value;
-              void api.setPrintStatus(file.id, status).then(() => onPrintChanged?.()).catch(() => undefined);
+              void api.setPrintStatus(file.id, status).then(() => onPrintChanged?.()).catch((err: unknown) => onError?.(String(err)));
             }}
           >
             {PRINT_STATUSES.map((status) => (
@@ -274,7 +289,7 @@ export function Inspector({
                   void api.deletePrintEvent(event.id).then(() => {
                     setPrintEvents((rows) => rows.filter((row) => row.id !== event.id));
                     onPrintChanged?.();
-                  }).catch(() => undefined);
+                  }).catch((err: unknown) => onError?.(String(err)));
                 }}
               >
                 Delete

@@ -13,4 +13,11 @@ describe("PrintStatusFilter", () => {
     expect(onChange).toHaveBeenCalledWith("want");
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it("closes on Escape", () => {
+    render(<PrintStatusFilter value="all" onChange={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Filter by print status" }), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
 });
