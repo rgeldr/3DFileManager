@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
-use super::jsonrpc::handle_json_rpc;
+use super::jsonrpc::{handle_mcp_post, McpPostResult};
 use super::security::{accept_loopback_host, accept_origin};
 use super::tools::McpHost;
 
@@ -83,14 +83,32 @@ fn dispatch_request(host: &McpHost, port: u16, mut request: tiny_http::Request) 
         return write_text(request, StatusCode(404), "Not found");
     }
     if request.method() != &Method::Post {
-        return write_text(request, StatusCode(405), "Method not allowed");
+        return write_method_not_allowed(request);
     }
     let mut body = String::new();
     request.as_reader().read_to_string(&mut body).map_err(|e| e.to_string())?;
-    let response_json = handle_json_rpc(host, &body);
-    let response = Response::from_string(response_json)
-        .with_status_code(200)
-        .with_header(Header::from_bytes(&b"Content-Type"[..], b"application/json").unwrap())
+    match handle_mcp_post(host, &body) {
+        McpPostResult::Accepted => {
+            let response = Response::from_string(String::new())
+                .with_status_code(202)
+                .with_header(Header::from_bytes(&b"Connection"[..], b"close").unwrap());
+            request.respond(response).map_err(|e| e.to_string())
+        }
+        McpPostResult::Json(response_json) => {
+            let response = Response::from_string(response_json)
+                .with_status_code(200)
+                .with_header(Header::from_bytes(&b"Content-Type"[..], b"application/json").unwrap())
+                .with_header(Header::from_bytes(&b"Connection"[..], b"close").unwrap());
+            request.respond(response).map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn write_method_not_allowed(request: tiny_http::Request) -> Result<(), String> {
+    let response = Response::from_string("Method not allowed".to_string())
+        .with_status_code(StatusCode(405))
+        .with_header(Header::from_bytes(&b"Content-Type"[..], b"text/plain").unwrap())
+        .with_header(Header::from_bytes(&b"Allow"[..], b"POST").unwrap())
         .with_header(Header::from_bytes(&b"Connection"[..], b"close").unwrap());
     request.respond(response).map_err(|e| e.to_string())
 }

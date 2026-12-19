@@ -85,8 +85,8 @@ impl super::AppDb {
         if duration_secs.is_some_and(|secs| secs < 0) {
             return Err("Duration must be zero or greater.".into());
         }
-        let current: String = self
-            .conn
+        let tx = self.conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let current: String = tx
             .query_row(
                 "SELECT print_status FROM files WHERE id = ?1 AND missing = 0",
                 [file_id],
@@ -94,32 +94,31 @@ impl super::AppDb {
             )
             .map_err(|_| format!("No file with id {file_id}."))?;
         let created_at = print_now();
-        self.conn
-            .execute(
-                "INSERT INTO print_events (file_id, printed_at, outcome, quantity, notes, material, printer, duration_secs, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![
-                    file_id,
-                    printed_at,
-                    outcome,
-                    quantity,
-                    notes,
-                    material,
-                    printer,
-                    duration_secs,
-                    created_at
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-        let event_id = self.conn.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO print_events (file_id, printed_at, outcome, quantity, notes, material, printer, duration_secs, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                file_id,
+                printed_at,
+                outcome,
+                quantity,
+                notes,
+                material,
+                printer,
+                duration_secs,
+                created_at
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let event_id = tx.last_insert_rowid();
         let next = status_after_outcome(&current, outcome)?;
-        self.conn
-            .execute(
-                "UPDATE files SET print_status = ?1 WHERE id = ?2",
-                params![next, file_id],
-            )
-            .map_err(|e| e.to_string())?;
-        refresh_print_derived_fields(&self.conn, file_id)?;
+        tx.execute(
+            "UPDATE files SET print_status = ?1 WHERE id = ?2",
+            params![next, file_id],
+        )
+        .map_err(|e| e.to_string())?;
+        refresh_print_derived_fields(&tx, file_id)?;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(event_id)
     }
 
@@ -153,8 +152,8 @@ impl super::AppDb {
     }
 
     pub fn delete_print_event(&self, event_id: i64) -> Result<(), String> {
-        let file_id: Option<i64> = self
-            .conn
+        let tx = self.conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let file_id: Option<i64> = tx
             .query_row(
                 "SELECT file_id FROM print_events WHERE id = ?1",
                 [event_id],
@@ -165,18 +164,15 @@ impl super::AppDb {
         let Some(file_id) = file_id else {
             return Err("Print event not found.".into());
         };
-        self.conn
-            .execute("DELETE FROM print_events WHERE id = ?1", [event_id])
+        tx.execute("DELETE FROM print_events WHERE id = ?1", [event_id])
             .map_err(|e| e.to_string())?;
-        refresh_print_derived_fields(&self.conn, file_id)?;
-        let status: String = self
-            .conn
+        refresh_print_derived_fields(&tx, file_id)?;
+        let status: String = tx
             .query_row("SELECT print_status FROM files WHERE id = ?1", [file_id], |r| {
                 r.get(0)
             })
             .map_err(|e| e.to_string())?;
-        let count: i64 = self
-            .conn
+        let count: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(quantity), 0) FROM print_events WHERE file_id = ?1 AND outcome = 'printed'",
                 [file_id],
@@ -184,8 +180,13 @@ impl super::AppDb {
             )
             .map_err(|e| e.to_string())?;
         if count == 0 && status == "printed" {
-            self.set_print_status(file_id, "unprinted")?;
+            tx.execute(
+                "UPDATE files SET print_status = 'unprinted' WHERE id = ?1",
+                [file_id],
+            )
+            .map_err(|e| e.to_string())?;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     }
 }

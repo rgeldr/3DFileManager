@@ -188,7 +188,16 @@ impl McpHost {
                 .ok_or_else(|| format!("No file with id {id}."))?;
             let next_creator = creator.unwrap_or(&row.creator);
             let next_notes = notes.unwrap_or(&row.notes);
-            db.update_file(id, &row.sort_name, next_creator, next_notes, row.folder_id)
+            db.update_file_with(
+                id,
+                &row.sort_name,
+                next_creator,
+                next_notes,
+                row.folder_id,
+                &std::sync::atomic::AtomicBool::new(false),
+                |_| {},
+            )
+            .map(|_| ())
         })?;
         self.emit_tags();
         Ok(json!({ "ok": true }))
