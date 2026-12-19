@@ -277,8 +277,8 @@ pub fn recycle_download_paths_in_saved_folder(
 }
 
 pub fn reveal_download_in_folder(db: &AppDb, path: &str) -> Result<PathBuf, String> {
-    let saved = db
-        .settings()
+    let settings = db.settings();
+    let saved = settings
         .downloads_folder
         .as_deref()
         .ok_or_else(|| "Choose a Downloads folder first.".to_string())?;
