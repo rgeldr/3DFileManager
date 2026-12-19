@@ -107,6 +107,7 @@ pub struct FileQuery<'a> {
     pub sort_direction: &'a str,
     pub limit: Option<u32>,
     pub offset: u32,
+    pub untagged_only: bool,
 }
 
 pub fn push_ext_in(sql: &mut String, params: &mut Vec<String>, exts: &[&str]) {

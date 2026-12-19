@@ -49,6 +49,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(any), vec![both, only_a, only_b]);
@@ -66,6 +67,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(all), vec![both]);
@@ -83,6 +85,7 @@
                 sort_direction: "asc",
                 limit: Some(1),
                 offset: 1,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(page), vec![only_a]);
@@ -100,6 +103,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(library), vec![both, only_a, sibling]);
@@ -117,6 +121,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(searched), vec![only_a]);
@@ -137,6 +142,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(deduped), vec![both]);
@@ -186,6 +192,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap()
         };

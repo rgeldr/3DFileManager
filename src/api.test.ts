@@ -96,6 +96,9 @@ const sampleArgs: Record<string, unknown[]> = {
   listDownloads: [],
   textPreview: [1],
   openNewWindow: [],
+  getMcpStatus: [],
+  setMcpEnabled: [false],
+  setMcpPort: [17340],
 };
 
 describe("api command contract", () => {

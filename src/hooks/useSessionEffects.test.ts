@@ -760,6 +760,8 @@ describe("useSessionEffects", () => {
       detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
       externalPrograms: [],
       downloadsFolder: null,
+      enableMcpServer: false,
+      mcpPort: 17340,
     };
     const state = sessionBag({ setPreviewIconsEnabled, ready: true, settings });
     renderHook(() => useSessionEffects(state as Parameters<typeof useSessionEffects>[0]));

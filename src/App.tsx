@@ -12,6 +12,7 @@ import { Inspector } from "./components/Inspector";
 import {
   AboutDialog,
   ExternalProgramsDialog,
+  McpServerDialog,
   TagColorDialog,
   CreatorDialog,
   DeleteFolderDialog,
@@ -671,6 +672,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <AboutDialog app={app} updates={updateCheck.about} />
       <TagColorDialog app={app} />
       <ExternalProgramsDialog app={app} />
+      <McpServerDialog app={app} />
       <DragFailureDialog app={app} />
       <NamePromptDialog app={app} />
       <DeleteFolderDialog app={app} />

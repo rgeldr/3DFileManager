@@ -1,5 +1,6 @@
 struct AppState {
     db: Arc<Mutex<AppDb>>,
+    mcp: Arc<crate::mcp::McpController>,
     /// Thumbnail claims use this connection so a folder listing never waits on
     /// image decode, and decode never waits on a folder listing.
     thumbs: Arc<Mutex<AppDb>>,

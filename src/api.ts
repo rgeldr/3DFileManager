@@ -13,6 +13,7 @@ import type {
   ProgramSuggestion,
   Settings,
   ThumbJob,
+  McpStatus,
 } from "./types";
 
 export type DiskOutcome = { cancelled: boolean };
@@ -156,4 +157,7 @@ export const api = {
   revealFile: (fileId: number) => invoke<void>("reveal_file", { fileId }),
   textPreview: (fileId: number) => invoke<string>("text_preview", { fileId }),
   openNewWindow: () => invoke<string>("open_new_window"),
+  getMcpStatus: () => invoke<McpStatus>("get_mcp_status"),
+  setMcpEnabled: (enabled: boolean) => invoke<McpStatus>("set_mcp_enabled", { enabled }),
+  setMcpPort: (port: number) => invoke<McpStatus>("set_mcp_port", { port }),
 };
