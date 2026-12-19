@@ -13,3 +13,4 @@ Installers are on [GitHub Releases](https://github.com/rgeldr/3DFileManager/rele
 - [Preview and Details](https://github.com/rgeldr/3DFileManager/wiki/Preview-and-Details)
 - [Library Maintenance](https://github.com/rgeldr/3DFileManager/wiki/Library-Maintenance)
 - [Updating](https://github.com/rgeldr/3DFileManager/wiki/Updating)
+- [MCP Server](https://github.com/rgeldr/3DFileManager/wiki/MCP-Server) (Cursor auto-tagging on loopback)
