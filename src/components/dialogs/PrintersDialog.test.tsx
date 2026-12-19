@@ -153,6 +153,24 @@ describe("PrintersDialog", () => {
     expect(clearPrinterSecret).toHaveBeenCalledWith("p-rm");
   });
 
+  it("shows the pinned Bambu certificate fingerprint without echoing a secret", async () => {
+    const row: PrinterListItem = {
+      ...defaultPrinterConfig("bambuLan"),
+      id: "p-a1",
+      name: "A1",
+      host: "10.0.0.8",
+      serial: "ABC123",
+      certFingerprint: "abc123fingerprint",
+      hasSecret: true,
+    };
+    listPrinters.mockResolvedValue([row]);
+    const { model } = app();
+    render(<PrintersDialog app={model} />);
+    await screen.findByText("A1");
+    expect(screen.getByText(/abc123fingerprint/)).toBeTruthy();
+    expect(screen.queryByDisplayValue("placeholder-secret")).toBeNull();
+  });
+
   it("shows a validation error when saving a printer without a host", async () => {
     listPrinters.mockResolvedValue([]);
     const { model, calls } = app();

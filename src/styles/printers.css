@@ -1,0 +1,40 @@
+.printer-status {
+  margin-top: var(--space-3);
+  padding: var(--space-2);
+  background: var(--color-bg-sidebar);
+  color: var(--color-text);
+}
+
+.printer-status-list {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+
+.printer-status-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--space-2);
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-sidebar);
+  color: var(--color-text);
+  margin-bottom: var(--space-1);
+}
+
+.printer-status-list button.selected {
+  border-color: var(--color-accent);
+}
+
+.printer-status-state,
+.printer-status-progress,
+.printer-status-detail {
+  color: var(--color-text-muted);
+}
+
+.printer-status-detail {
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.9em;
+}
