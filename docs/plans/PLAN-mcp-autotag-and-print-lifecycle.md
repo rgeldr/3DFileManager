@@ -2,305 +2,335 @@
 
 Planning only. No application code in this change.
 
-**Goal.** Bring [Printventory](https://github.com/TechJeeper/Printventory)-style **Cursor + MCP library access** (so an agent can read untagged or under-tagged files and write tags/creator/metadata) and a **print lifecycle + full print log** (`Want → Queued → Printing → Printed / Failed`) into **3D File Library**, using this repo’s Tauri 2 + Rust + SQLite + React stack and existing tag/creator/inspector patterns.
+**Goal.** Add two Printventory-inspired features to **3D File Library**:
+
+1. A **local MCP server** so Cursor (or any MCP client) can find untagged files, read names/paths/thumbnails/metadata, and write tags and creator.
+2. A **print lifecycle and log**: `Want → Queued → Printing → Printed` (or `Failed`), with a per-file history.
 
 **Assumptions.**
 
-- Jason’s primary auto-tag flow is **Cursor (or any MCP client) as the intelligence**; the desktop app exposes a **local MCP bridge** and durable library writes. Built-in cloud AI inside the app (Printventory’s `generate_tags` / `aitagging.js`) is **out of scope** for v1 unless a later phase explicitly adds it.
-- MCP and print lifecycle can ship in **separate implementation PR chains**, but they share SQLite, `library-changed` events, and optional MCP tools for status/log writes.
-- Implementation follows repo rules: Karpathy surgical diffs, TDD (failing tests first), Vitest **80%+** gates, Rust `*_work` + `db/tests_*.rs` (no Tauri command harness), and graph-coverage on every code PR.
+- Cursor is the tagger. The app stores tags. Printventory’s in-app `generate_tags` / `aitagging.js` (API keys, Puter) is out of scope for v1.
+- MCP and print lifecycle ship as separate implementation chains. They share SQLite, `library-changed`, and later MCP print tools.
+- Implementation follows Karpathy surgical diffs, TDD (failing tests first), Vitest **80%+**, Rust `*_work` + `db/tests_*.rs` (no Tauri command harness), and graph-coverage on every **code** PR.
+- `.cursor/rules/tdd-rules.mdc` applies to implementation PRs: list the test cases, write failing tests, then implement. This plan’s test tables are that list.
+
+Printventory was inspected on **19 Dec 2026** from public `main` (`e1fe5bca`, README **2.2.9**) via GitHub API and raw files. No Printventory source is copied into this repo.
 
 ---
 
-## 1. What Printventory does (reference)
+## 1. What Printventory actually does
 
-Sources inspected via GitHub REST / raw `main` (Dec 2025): `mcp-server.js`, `mcp-server.test.js`, `main.js`, `print-events.js`, `print-queue.js`, `print-history.js`, `print-queue-ui.js`, `README.md`, `GUIDE.md`. No Printventory code is vendored into this repository.
+Sources: `mcp-server.js`, `mcp-server.test.js`, `main.js`, `print-events.js`, `print-queue.js`, `print-history.js`, `print-queue-ui.js`, `README.md`, `GUIDE.md`, `aitagging.js`.
 
-### 1.1 MCP server
+### 1.1 MCP
 
-| Topic | Printventory behavior |
+| Topic | Printventory |
 | --- | --- |
-| **Transport** | **Streamable HTTP** JSON-RPC 2.0 at `POST /mcp` (also GET for discovery/SSE keepalive, DELETE for session). See `registerMcpRoutes` in `mcp-server.js`. |
-| **Protocol** | Declares MCP `2025-03-26` (negotiates several versions on `initialize`). |
-| **When it runs** | **Desktop:** optional toggle `enableMcpServer`; starts a **local HTTP server** while the app runs (`syncLocalHttpServer` → `startHttpServer(port, true)`). **Server/Docker mode:** MCP always on; may bind `0.0.0.0`. |
-| **Binding** | Desktop MCP uses **`127.0.0.1` only** (`localhostOnly = true`). LAN/server mode uses `0.0.0.0` — README warns that **any client that can reach the endpoint** can read and change library data. |
-| **Auth** | **No API token** on the MCP route. Safety model: loopback + user opt-in + experimental disclaimer. |
-| **Client config** | `buildMcpClientConfig(url)` → `{ "mcpServers": { "printventory": { "url": "http://127.0.0.1:<port>/mcp" } } }`. Dialog copies JSON for Cursor / Claude Desktop / VS Code. |
-| **CORS** | Permissive (`Access-Control-Allow-Origin: *`) on the HTTP app — relevant only if something other than localhost calls it. |
-| **Tool surface** | Large set: `search_models`, `get_model`, `update_model`, tag CRUD, `add_model_tags`, thumbnails (`get_models_missing_thumbnails`, `set_thumbnail`), print history (`get_print_events`, `log_print_event`, `log_print_events_batch`), `update_model` / batch with `printStatus`, scans, destructive ops with `confirm: true`, etc. |
-| **Cursor auto-tag pattern** | Agent connects via MCP → lists candidates (`search_models`, `get_models_missing_thumbnails`, or filters) → reads **filename, path, designer, notes, tags, thumbnail** (`get_model`, `get_thumbnails`) → writes tags (`add_model_tags`, `update_model`). Optional in-app AI: `generate_tags` tool calls `generateTagsHandler` → `aitagging.generateTagsForImage` (thumbnail + settings API key) — **not** required for Cursor-only workflows. |
-| **Tests** | `mcp-server.test.js`: tool list smoke, `buildMcpClientConfig`, `handleMcpJsonRpc` with mock context (Node `node mcp-server.test.js`). |
+| Transport | Streamable HTTP JSON-RPC 2.0. `registerMcpRoutes`: `POST /mcp` (JSON or SSE), `GET /mcp` (discovery or SSE keepalive), `DELETE /mcp` (session end). |
+| Protocol | Default `2025-03-26`. `initialize` also accepts `2024-11-05`, `2025-06-18`, `2025-11-25`. |
+| Desktop start | Opt-in setting `enableMcpServer`. `syncLocalHttpServer` calls `startHttpServer(port, true)`. |
+| Bind | Desktop: **`127.0.0.1`**. Server/Docker: **`0.0.0.0`**, MCP always on. README: any client that can reach the endpoint can read and change the library. |
+| Auth | None. |
+| Client config | `buildMcpClientConfig(url)` → `{ "mcpServers": { "printventory": { "url": "http://127.0.0.1:<port>/mcp" } } }`. Default port **5000**. |
+| CORS | `Access-Control-Allow-Origin: *` on the whole HTTP app. |
+| Tools | Broad library API: search/get/update models, tag CRUD, `add_model_tags`, thumbnails, print history, scans, slicer open, backup. Destructive tools need `confirm: true`. |
+| How Cursor tags | Agent searches (`search_models` has **no** `untagged` flag), reads `get_model` / `get_thumbnails` (filename, path, designer, notes, tags, optional thumbnail data URL), writes `add_model_tags` or `update_model`. |
+| In-app AI | Separate: MCP `generate_tags` → `generateTagsHandler` → `aitagging.generateTagsForImage`. Apply merges tags and adds **`AI Tagged`**. Not required for a Cursor workflow. |
+| Tests | `mcp-server.test.js`: tool list, client config JSON, `handleMcpJsonRpc` with a mock context. |
 
 ### 1.2 Print lifecycle and log
 
-| Topic | Printventory behavior |
+| Topic | Printventory |
 | --- | --- |
-| **Status enum** | `unprinted`, `want`, `queued`, `printing`, `printed`, `failed` (`PRINT_STATUSES` in `print-events.js`). |
-| **File-level fields** | On `models`: `print_status`, `print_count`, `last_printed_at`, legacy `printed` flag kept in sync (`migratePrintLifecycle`, `refreshPrintDerivedFields`). |
-| **Event log** | Table `print_events`: `model_id`, `printed_at`, `outcome` (`printed` \| `failed` \| `cancelled`), `quantity`, `notes`, `created_at`, optional `printer_id`; junction `print_event_filaments`; optional parts/stock (`print_event_parts`) — **parts/stock can be omitted in 3D File Library v1**. |
-| **Transitions** | `setPrintStatus`, `logPrintEvent` updates status via `statusAfterOutcome` (e.g. failed → `failed`, printed → `printed`, cancelled while printing → `queued`). Queue helpers: `print-queue.js` (`startPrint`, `moveToStatus`, `getQueueBoard`). |
-| **Derived counts** | `print_count` / `last_printed_at` recomputed from successful `printed` events (`refreshPrintDerivedFields`). |
-| **UI** | Card **badges** (`badgeText`, CSS `print-status-*`); **click** → log print dialog; **Shift+click** → status menu. **Filter** toolbar (`printed`, per-status, ever/never printed). **Details** history list. **Print queue** modal: Kanban columns Want / Queued / Printing / Printed / Failed with drag-and-drop (`print-queue-ui.js`). |
-| **MCP** | `update_model.printStatus`, `search_models.printed` filter, `get_print_events`, `log_print_event`, `log_print_events_batch`. |
+| Statuses | `unprinted`, `want`, `queued`, `printing`, `printed`, `failed` (`PRINT_STATUSES` in `print-events.js`). Default idle state is **`unprinted`**, not `want`. |
+| Model columns | `print_status`, `print_count`, `last_printed_at`, plus legacy `printed` kept in sync (`migratePrintLifecycle`, `refreshPrintDerivedFields`). |
+| Log table | `print_events`: `model_id`, `printed_at`, `outcome` (`printed` \| `failed` \| `cancelled`), `quantity`, `notes`, `created_at`, optional `printer_id`. Filaments via `print_event_filaments`. Parts/stock via `print_event_parts` (omit in 3D File Library v1). **No duration column.** |
+| After a log | `statusAfterOutcome`: `printed` → `printed`; `failed` → `failed`; `cancelled` while `printing` → `queued`. `print_count` / `last_printed_at` come from successful `printed` events (`SUM(quantity)`, `MAX(printed_at)`). |
+| Delete event | `deletePrintEvent` recalculates counts. If the last successful print is removed and status is still `printed`, status returns to `unprinted`. |
+| Status set | `setPrintStatus` writes status **without** inserting a log row. Queue board uses that. |
+| UI | Card badge (`Printed ×N`). Click badge → log dialog. Shift-click → status menu. Toolbar `printed-select`. Details history. Optional Kanban Want/Queued/Printing/Printed/Failed (`print-queue-ui.js`). |
+| MCP | `update_model.printStatus`, `search_models.printed`, `get_print_events`, `log_print_event`, `log_print_events_batch`. |
 
 ---
 
-## 2. 3D File Library architecture (integration points)
+## 2. 3D File Library today (verified paths)
 
-| Area | Location | Relevance |
+Windows Tauri 2 app. Catalog: `%APPDATA%\3D File Library\library.db` (`data_dir()` in `src-tauri/src/commands/runtime.rs`). Settings: `settings.json`, not SQLite (`src-tauri/src/settings.rs`).
+
+| Area | Path | Notes for this plan |
 | --- | --- | --- |
-| **Commands** | `src-tauri/src/lib.rs` `generate_handler!` | Register new `mcp_*` settings commands, print lifecycle commands, optional `get_mcp_connection_info`. |
-| **DB migrations** | `src-tauri/src/db/schema.rs` (`user_version` v1–v4 today) | v5+: `files.print_status`, `print_count`, `last_printed_at`; new `print_events` (+ optional filament link table deferred). |
-| **Tags / creator** | `src-tauri/src/db/tags.rs`, `commands/files.rs` | MCP writes should call existing `add_tags_to_files`, `set_tags`, `update_file_with`, `sync_tags_text` — never bypass FTS sync. |
-| **Listing / filters** | `src-tauri/src/db/listing.rs`, `ListFilesArgs` | Add `print_status` / `print_filter` query arm analogous to `tag_ids`. |
-| **Thumbnails** | `commands/thumbs.rs`, `db/thumbs.rs` | MCP: expose thumb bytes or cache path for agents (mirror `get_models_missing_thumbnails`). |
-| **Events** | `src-tauri/src/library_events.rs` | After MCP or UI mutations: `emit_library_changed` with `Tags` / `Files` as today. |
-| **Frontend IPC** | `src/api.ts` + `src/api.test.ts` handler parity | New methods only when the UI needs them; MCP stays server-side in Rust. |
-| **Inspector** | `src/components/Inspector.tsx` | Print status control, print history list, “Log print” action. |
-| **Filters** | `src/App.tsx` toolbar, `TagFilter.tsx` pattern | New `PrintStatusFilter` popover. |
-| **Theming** | `src/styles/tokens.css`, `tagColor.ts` / `TagChip.tsx` | Status badge colors for dark/light via CSS variables (no hardcoded hex in components). |
-| **Settings** | `src-tauri/src/settings.rs`, `MenuBar.tsx` | `enableMcpServer`, `mcpPort` (camelCase on frontend). |
-| **Tests** | Vitest co-located `*.test.ts(x)`; Rust `db/tests_*.rs`, `commands/tests_*.rs` | TDD entry point for all new logic. |
-| **Coverage** | `.cursor/skills/graph-coverage` | Run on each implementation PR; close gaps in new/changed symbols. |
+| Command registration | `src-tauri/src/lib.rs` `generate_handler!` | Commands live in `include!("commands/….rs")`, not `mod commands`. New command files must be included from `lib.rs`. |
+| Command import test | `src-tauri/src/commands/tests_library_events.rs` | Lists every `commands/*.rs` file. A new command file must be added there. |
+| IPC parity | `src/api.ts`, `src/api.test.ts` | Every UI `invoke` must match `generate_handler!`. MCP HTTP is **not** a Tauri command. |
+| Schema | `src-tauri/src/db/schema.rs` | `user_version` **1–4**. v1 `SCHEMA_BODY`; v2 `files.thumb_attempts`; v3 recreate `files_au`; v4 tag colors. Next migration is **v5**. |
+| `files` | same | `creator`, `notes`, `tags_text`, `thumb_status`, `sha256`, `stored_relpath`. **`mtime` and `imported_at` are unix seconds** (`chrono_now` / `file_mtime` use `as_secs()`). UI `formatFileDate` multiplies by 1000. |
+| Tags | `src-tauri/src/db/tags.rs` | `set_tags`, `add_tags_to_files`, `apply_import_meta`. `set_tags` calls `sync_tags_text` (`db/files.rs`). |
+| Listing | `src-tauri/src/db/listing.rs`, `FileQuery` in `db/rows.rs`, `ListFilesArgs` in `commands/files.rs` | Filters: folder, FTS `query`, `creator`, `tag` / `tag_ids`+`tag_match`, **`exts`**. SELECT does not yet include print columns. Tags hydrated after the query. |
+| Counts | `tag_counts` in `db/tags.rs`; `type_counts` in `listing.rs` | Scoped by folder/query/creator/(tags or exts). A new print filter must be threaded here or toolbar counts drift. |
+| File row | `FileRow` in `db/mod.rs` and `src/types.ts`; `FileSeed` in `db/rows.rs` | Adding print fields touches SELECT, seed, hydrate, TS type, and listing tests. |
+| Metadata write | `update_file_with` in `listing.rs` | Updates `sort_name`, `creator`, `notes` (and may move folders). MCP creator/notes should use this, not raw SQL. |
+| Thumbs | `thumb_path` → `{data_dir}/thumbs/{sha256}.png`. `save_rendered_thumb_work` stores **PNG** bytes. App already queues its own thumbs. | MCP v1 **reads** an existing PNG. Do not add agent thumbnail writes. |
+| Two DB handles | `AppState.db` and `AppState.thumbs` in `commands/runtime.rs` | MCP catalog reads/writes use **`state.db`**. Thumbnail claims stay on `state.thumbs`. |
+| Events | `library_events.rs` | Kinds: `Files`, `Folders`, `Tags`, `Settings`, `All`. MCP tag writes emit `Tags`. Print writes emit `Files`. |
+| Menus | `src/components/MenuBar.tsx` | **File**, **View**, **Help**. Help currently has only About. No Tools menu. |
+| Filters UI | `src/App.tsx` toolbar, `TagFilter.tsx`, `TypeFilter.tsx`, `FilterPopover.tsx` | Downloads view disables this fieldset. |
+| Inspector | `src/components/Inspector.tsx` | Sort name, creator, folder, tags, notes. |
+| Grid | `src/components/FileGrid.tsx`, `FileGridRows.tsx` | Tiles, list, details. |
+| Context menu | `src/components/dialogs/FileContextMenu.tsx` | Open in, reveal, rename, move, creator/tags, delete. Multi-select already used for bulk tags. |
+| Theme | `src/styles/tokens.css`, `src/styles/index.css` | Dark/light CSS variables. New CSS must be `@import`ed from `index.css`. |
+| Backup | `src-tauri/src/backup.rs` | Copies `library.db`. New tables ride along. Restore then `migrate()`. |
+| Delete file | `remove_catalogued_file` | `DELETE FROM files`. `file_tags` uses `ON DELETE CASCADE`; `open()` sets `foreign_keys=ON`. `print_events` must do the same. |
+| FTS trigger | `files_au` | Fires only on `sort_name`, `original_name`, `creator`, `notes`, `tags_text`. Print columns must stay out of FTS. |
+| Tests | Vitest `src/**/*.test.{ts,tsx}`; Rust tests included from `lib.rs` / `db/mod.rs` | CI: `.github/workflows/ci.yml` on `windows-latest`. |
+| Coverage | `.cursor/skills/graph-coverage` | Code PRs only. This docs PR has no production symbols. |
 
-**Gap today.** No MCP code. No print status columns or `print_events` table. “Print” in the codebase means **Z-up mesh preview** and **gcode thumbnails**, not job lifecycle.
+**Gaps.** No MCP. No print status or `print_events`. “Print” in this repo means mesh Z-up preview and gcode thumbnails.
 
 ---
 
-## 3. Adaptation design (3D File Library)
+## 3. Adaptation (keep it small)
 
-### 3.1 MCP auto-tagging (Cursor-first)
+### 3.1 MCP auto-tagging
 
-**Principle:** Port Printventory’s **contract** (streamable HTTP MCP + rich library tools), not its Electron/Express stack. Implement the server **inside the Tauri process** (recommended: small Rust HTTP server on a background thread, or `tauri-plugin-localhost` only if it cleanly supports MCP streamable HTTP — otherwise `hyper`/`axum` with explicit `127.0.0.1` bind).
+Port Printventory’s **desktop contract**: opt-in Streamable HTTP on loopback, copy-paste Cursor config. Do not port Express, CORS `*`, server-mode `0.0.0.0`, or the full tool list.
 
-**v1 tool set (smaller than Printventory, extensible):**
+**HTTP crate.** `src-tauri/Cargo.toml` has no HTTP server today. Add **one** small crate (`tiny_http` is enough). Do not add `reqwest`, `axum`, or `tauri-plugin-localhost` unless a later PR proves `tiny_http` cannot speak MCP.
 
-| Tool | Purpose |
+**Bind.** `127.0.0.1` only. Reject any other bind address in settings validation.
+
+**Browser CSRF / DNS rebinding.** Cursor is not a browser. Still: send **no CORS headers**; require `Host` to be `127.0.0.1:<port>` or `localhost:<port>`; reject requests that send a non-empty `Origin` other than those loopback origins.
+
+**Process.** Start the listener from Tauri `setup` when enabled; stop on quit; restart when the toggle or port changes. If the port is taken, leave MCP off and surface the error in the dialog. If `library_root` is unset, tools return a clear “no library” error.
+
+**v1 tools** (enough for Cursor to tag; names are the MCP tool names):
+
+| Tool | Behavior |
 | --- | --- |
-| `search_files` | Paginated list with `query` (FTS), `folder_id`, `tag_ids`, `ext`, **`untagged_only`**, **`max_tags`**, `missing_thumb_only` |
-| `get_file` | By `id` or `stored_relpath` / absolute path under library root: metadata, tags, creator, notes, thumb status; **`include_thumbnail`** optional base64 |
-| `list_tags` / `list_tag_counts` | Same data as UI filters |
-| `add_file_tags` | Merge tags (uses `add_tags_to_files`) |
-| `set_file_tags` | Replace tags (`set_tags`) |
-| `set_creator` / `update_file_meta` | `sort_name`, `creator`, `notes` via existing update paths |
-| `list_files_missing_thumbnails` | For agent rendering pipeline (`exclude_ids`, `limit`, `offset`) |
-| `set_thumbnail` | Write thumb via existing thumb store (PNG/JPEG base64) |
-| `get_library_stats` | Counts for agent planning |
+| `search_files` | Reuse `query_files`. Args: `query`, `folder_id`, `tag_ids`, `exts`, **`untagged_only`**, `limit` (default 50, max 500), `offset`. Returns id, names, `stored_relpath`, ext, creator, notes, tags, `thumb_status`. No thumbnail bytes. |
+| `get_file` | By catalog `id` (preferred) or `stored_relpath`. Same fields as search, plus optional `include_thumbnail` → PNG base64 from `thumb_path` when the file is hashed and the cache file exists. |
+| `list_tags` | Existing tag list / counts. |
+| `add_file_tags` | `add_tags_to_files` (merge). |
+| `set_file_tags` | `set_tags` (replace). |
+| `update_file_meta` | `creator` and/or `notes` through `AppDb::update_file_with` (same SQL as the inspector save, without a folder move). No rename or delete. |
+| `get_library_stats` | Existing `library_stats`. |
 
-**Defer to later MCP phases:** filament catalog, collections, duplicate hash groups, scan/import, destructive file delete, Printventory’s `generate_tags` (in-app AI).
+**Out of v1 MCP:** `set_thumbnail`, missing-thumbnail render queues, tag rename/delete, import/scan, file delete, in-app AI, print tools (those land with the lifecycle PRs).
 
-**Untagged definition (see open decisions):** default = **zero tags** on the file row.
+**Untagged.** Printventory cannot filter “no tags”. We add `untagged_only`: `NOT EXISTS (SELECT 1 FROM file_tags WHERE file_id = f.id)`.
 
-**Settings UI:** Help or Tools menu → **MCP Server** dialog: enable toggle, port, running indicator, copy-paste Cursor `mcp.json` snippet (`3d-file-library` server name), link to `docs/wiki/` page. Mirror Printventory copy: experimental, local-only, quit app to stop listener.
+**UI.** **Help → MCP Server…** opens a dialog: enable, port, running/error, copy Cursor JSON (`3d-file-library` as the server key), experimental + local-only warning. Persist `enableMcpServer` (default **false**) and `mcpPort` (default **17340**) on `Settings` with `#[serde(default)]` so old `settings.json` still loads.
 
-**Agent workflow (document in wiki):**
+**Wiki.** Add `docs/wiki/MCP-Server.md` and a Home.md link in the implementation PR (repo wiki pages already live under `docs/wiki/`).
 
-1. Enable MCP in app; add config to Cursor.
-2. Agent calls `list_files_missing_thumbnails` or `search_files` with `untagged_only: true`.
-3. For each file: `get_file` (and optional thumbnail); infer tags from name, path, creator, notes, image.
-4. `add_file_tags` (merge) and optionally `set_creator`.
-5. App emits `library-changed`; UI refreshes like manual tag edits.
+**Cursor loop.**
+
+1. Enable MCP; paste config into Cursor.
+2. `search_files` with `untagged_only: true`.
+3. `get_file` (thumbnail if present). Infer tags from name, folder path, creator, notes, image.
+4. `add_file_tags`; optional `update_file_meta` for creator.
+5. Server emits `library-changed` `Tags` with a dedicated source id (for example `mcp`) so open windows refresh through `useLibraryChanged.ts`.
 
 ### 3.2 Print lifecycle and log
 
-**Principle:** Match Printventory’s **state machine + append-only event log**, adapted to `files` instead of `models`.
+Same state machine as Printventory, on `files` instead of `models`. No filament catalog, printers table, or parts inventory.
 
-**Schema (migration v5):**
+**Idle state.** Keep Printventory’s **`unprinted`**. The user-facing path is still Want → Queued → Printing → Printed / Failed. `unprinted` means “not in that pipeline”.
+
+**Schema v5** (`migrate()` in `schema.rs`, same ALTER style as v2/v4). Fresh DBs still run v1 then later ALTERs, so do **not** put these columns only in `SCHEMA_BODY`.
 
 ```sql
--- files (ALTER)
-print_status TEXT NOT NULL DEFAULT 'unprinted',
-print_count INTEGER NOT NULL DEFAULT 0,
-last_printed_at INTEGER NULL,  -- unix ms, consistent with files.mtime
+ALTER TABLE files ADD COLUMN print_status TEXT NOT NULL DEFAULT 'unprinted';
+ALTER TABLE files ADD COLUMN print_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE files ADD COLUMN last_printed_at INTEGER; -- unix seconds, same as files.mtime
 
--- print_events (new)
 CREATE TABLE print_events (
   id INTEGER PRIMARY KEY,
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-  printed_at INTEGER NOT NULL,
-  outcome TEXT NOT NULL,  -- printed | failed | cancelled
+  printed_at INTEGER NOT NULL,          -- unix seconds
+  outcome TEXT NOT NULL,                -- printed | failed | cancelled
   quantity INTEGER NOT NULL DEFAULT 1,
   notes TEXT NOT NULL DEFAULT '',
-  material TEXT NOT NULL DEFAULT '',
-  printer TEXT NOT NULL DEFAULT '',
-  duration_secs INTEGER NULL,
+  material TEXT NOT NULL DEFAULT '',    -- free text; Printventory uses filament ids
+  printer TEXT NOT NULL DEFAULT '',     -- free text; Printventory uses printer_id
+  duration_secs INTEGER,                -- not in Printventory; requested for this app
   created_at INTEGER NOT NULL
 );
 CREATE INDEX idx_print_events_file_id ON print_events(file_id);
-CREATE INDEX idx_print_events_printed_at ON print_events(printed_at);
+CREATE INDEX idx_files_print_status ON files(print_status);
 ```
 
-**Rust module** `src-tauri/src/print_lifecycle/` (or `db/print_events.rs`): pure functions ported from Printventory’s `print-events.js` semantics — `normalize_print_status`, `log_print_event`, `set_print_status`, `refresh_print_derived_fields`, `list_print_events`, `delete_print_event`.
+Use `schema_column_exists` before `ALTER`, matching v4.
 
-**Tauri commands** (names illustrative): `get_print_events`, `log_print_event`, `delete_print_event`, `set_print_status`, `list_print_queue_board` (optional phase).
+**Rust.** One file: `src-tauri/src/db/print_events.rs`, `include!` from `db/mod.rs`. Functions: `normalize_print_status`, `set_print_status`, `log_print_event`, `list_print_events`, `delete_print_event`, `refresh_print_derived_fields`. Port Printventory outcomes and derived counts. Reject unknown status/outcome strings.
 
-**UI (match existing patterns):**
+**Commands.** `commands/print.rs` (included from `lib.rs`): `set_print_status`, `log_print_event`, `list_print_events`, `delete_print_event`. Each command is a thin wrapper around `*_work`. Extend `ListFilesArgs` / `FileQuery` with optional `print_filter` (`all` or one status, plus `ever-printed` / `never-printed`). Pass the same filter into `tag_counts` and `type_counts`.
 
-- **Grid/list badge** on each file tile (`PrintStatusBadge.tsx`), tokens in `src/styles/print-status.css`.
-- **Inspector:** status `<select>` or segmented control; scrollable **history** table; **Log print** button opening dialog (outcome, quantity, datetime, material, printer, notes, duration).
-- **Toolbar filter:** `PrintStatusFilter` popover (statuses + ever/never printed).
-- **Context menu:** “Set print status…”, “Log print…”.
-- **Queue board (phase 2):** modal Kanban like `print-queue-ui.js` — drag between columns calls `set_print_status`.
+**UI.**
 
-**MCP tools (phase tied to lifecycle PR):** `get_print_events`, `log_print_event`, `set_print_status`, extend `search_files` with `print_status` filter.
+- Badge on grid/list/details rows (`PrintStatusBadge.tsx`). Hide the badge when status is `unprinted` and count is 0, so the library does not fill with “Not printed” chips.
+- Inspector: status `<select>`, history list, **Log print** (outcome, quantity, datetime, material, printer, notes, optional duration). Delete a history row.
+- Toolbar: `PrintStatusFilter` using `FilterPopover`, same row as Tag/Type.
+- File context menu: **Set print status…** and **Log print…** for the current selection (same multi-select rule as bulk tags).
+- CSS variables in `tokens.css` for both themes; `@import` a small `print-status.css`.
+
+**Kanban.** Defer. Status + log + filter already satisfy the requested lifecycle. A queue board is a later optional PR.
+
+**MCP (after both MCP and lifecycle exist).** Add `set_print_status`, `log_print_event`, `list_print_events`, and `print_filter` on `search_files`. Same `*_work` functions as the UI.
+
+**Backup / delete.** No backup format bump: the DB file already includes new tables. File delete cascades events.
 
 ---
 
-## 4. Security review (implementation requirement)
+## 4. Security
 
-| Risk | Mitigation (default) |
+| Risk | v1 rule |
 | --- | --- |
-| **Remote exploitation** | Bind MCP HTTP to **`127.0.0.1` only** on desktop; reject `0.0.0.0` in v1. Document that enabling LAN exposure is **not supported** until auth exists. |
-| **Stdio vs HTTP** | Default **HTTP loopback** for Printventory/Cursor parity. Stdio MCP (Cursor spawns sidecar) is optional future work — avoids open port but worse ergonomy for a always-running GUI app. |
-| **No secrets in repo** | MCP config examples use only `http://127.0.0.1:<port>/mcp`. No API keys in 3D File Library for Cursor tagging v1. |
-| **Path traversal** | All MCP path arguments canonicalized under `library_root`; reject `..` and paths outside root (same as import/listing). |
-| **Destructive ops** | v1 MCP **read + tag/meta + thumb + print log** only; no `delete_file` MCP until a `confirm: true` pattern exists. |
-| **Public repo safety** | Plan and docs never embed real library paths, tokens, or user data. |
-| **CORS** | If Rust server sets CORS, prefer **omit or restrict** to loopback origins rather than Printventory’s `*` (tighten vs reference). |
+| LAN exposure | Bind `127.0.0.1` only. No server mode. |
+| Auth | None on loopback (Printventory desktop). Revisit only if LAN bind is ever added. |
+| CSRF / rebinding | No CORS. Allow only loopback `Host`. Reject unexpected `Origin`. |
+| Paths | Resolve `stored_relpath` under the canonical library root. Reject `..` and paths outside the root. Prefer catalog `id`. |
+| Writes | Tags, creator, notes, later print log/status. No delete, rename, move, import. |
+| Secrets | Docs show only `http://127.0.0.1:<port>/mcp`. No API keys. |
+| Public repo | No real library paths, hashes, or user data in tests or docs. Use temp dirs like existing Rust tests. |
+| Stdio MCP | Not v1. A sidecar would still need IPC into the running GUI process. |
 
 ---
 
-## 5. TDD implementation plan (phased PRs)
+## 5. TDD implementation PRs
 
-Each phase: **failing tests → implement → `npm run test:unit` + `cargo test --lib` → graph-coverage → PR**. Version bump via `npm run version:bump` only when shipping user-visible features (policy per existing releases).
+Each code PR: failing tests first → implement → `npm run test:unit` and `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --test-threads=1` → graph-coverage on changed symbols → CI. Version bump only through `npm run version:bump` when a user-visible feature ships.
 
-### Phase A — MCP foundation (Rust HTTP + JSON-RPC shell)
+Do **not** add a Tauri command harness. Drive DB and `*_work` tests with a temp `AppDb`. Drive MCP with handler unit tests; one loopback test may bind `127.0.0.1:0` using `std::net` plus the chosen HTTP crate.
 
-**Scope:** Settings fields; start/stop listener with app lifecycle; `initialize` / `tools/list` / `ping`; `get_library_stats` only.
+### PR 1 — MCP tagging
 
-| Step | Tests first | Verify |
+Help menu, settings, loopback server, v1 tools, wiki.
+
+| Step | Failing tests first | Verify |
 | --- | --- | --- |
-| A1 | `settings.rs` / TS settings test: round-trip `enableMcpServer`, `mcpPort`, reject invalid port | Unit |
-| A2 | `mcp/jsonrpc.rs` unit tests: parse `tools/call`, error shapes | `cargo test` |
-| A3 | Integration test with `reqwest` to `127.0.0.1:0` ephemeral: POST `initialize` returns serverInfo | `cargo test` (loopback) |
-| A4 | UI dialog stub: shows off state, copy disabled | Vitest smoke |
+| 1 | Settings round-trip; default off; default port 17340; reject port 0 and bind other than loopback | `commands/tests_settings.rs` + settings load |
+| 2 | JSON-RPC: `initialize`, `tools/list`, unknown method, `tools/call` error shape | `cargo test` |
+| 3 | Bind `127.0.0.1:0`; POST `initialize`; reject wrong `Host` | `cargo test` |
+| 4 | `search_files` `untagged_only`; pagination; `get_file` by id; missing id | `db/tests_listing.rs` or new `db/tests_mcp.rs` |
+| 5 | `add_file_tags` merges and updates `tags_text`; `set_file_tags` replaces; `update_file_meta` sets creator | existing tag tests + MCP work tests |
+| 6 | Dialog: off state, copy payload matches `build_mcp_client_config` | Vitest |
+| 7 | `api.test.ts` + `tests_library_events.rs` include any new **UI** commands (`get_mcp_connection_info`, `set_mcp_enabled`, `set_mcp_port`) | Vitest / cargo |
 
-**Files (expected):** `src-tauri/src/mcp/mod.rs`, `commands/mcp.rs`, `settings.rs`, `lib.rs`, `src/components/McpServerDialog.tsx`, `docs/wiki/MCP-Server.md`.
+Expected files: `src-tauri/src/mcp/` (jsonrpc + tools), `commands/mcp.rs`, `settings.rs`, `lib.rs`, `src/components/McpServerDialog.tsx`, `MenuBar.tsx`, `docs/wiki/MCP-Server.md`.
 
-### Phase B — MCP read/write for tagging
+### PR 2 — Print schema and listing
 
-| Step | Tests first | Verify |
+| Step | Failing tests first | Verify |
 | --- | --- | --- |
-| B1 | `search_files` / `get_file` SQL tests in `db/tests_mcp_listing.rs` | untagged filter, pagination |
-| B2 | MCP handler tests: `add_file_tags` invokes tag merge + `tags_text` sync | DB + MCP unit |
-| B3 | `list_files_missing_thumbnails` respects `exclude_ids` | Rust |
-| B4 | `set_thumbnail` writes thumb cache | existing thumb tests extended |
-| B5 | `api.test.ts` unchanged unless UI commands added | parity |
+| 1 | Open v4 DB → v5 columns/table; existing rows `unprinted` / count 0; migrate twice is idempotent | `db/mod.rs` migrate test + `tests_schema.rs` |
+| 2 | Log `printed` ×2 → count 2 and `last_printed_at`; `failed` sets status; delete last printed event returns count 0 | `db/tests_print_events.rs` |
+| 3 | `cancelled` while `printing` → `queued`; unknown status rejected | same |
+| 4 | `query_files` print filter; tag/type counts honor the same filter | `tests_listing.rs`, `tests_tag_filter.rs`, `tests_type_filter.rs` |
+| 5 | Delete file removes its events | `tests_files.rs` |
 
-### Phase C — MCP settings + docs + Cursor workflow
+### PR 3 — Print UI
 
-| Step | Tests first | Verify |
+| Step | Failing tests first | Verify |
 | --- | --- | --- |
-| C1 | Dialog copies JSON matching `build_mcp_client_config(port)` | Vitest |
-| C2 | Wiki walkthrough (manual checklist in PR description) | — |
+| 1 | Badge hidden for untouched `unprinted`; `Printed ×N` otherwise | Vitest |
+| 2 | Filter writes `printFilter` into `listFiles` / count calls | Vitest |
+| 3 | Log dialog calls `logPrintEvent`; inspector lists `listPrintEvents` | Vitest |
+| 4 | Context menu actions target the selection | Vitest |
+| 5 | `api.test.ts` samples for the new commands | Vitest |
 
-### Phase D — Print lifecycle schema + Rust core
+Browser-check dark and light after this PR (badges, inspector, filter).
 
-| Step | Tests first | Verify |
-| --- | --- | --- |
-| D1 | Migration test: v4→v5 adds columns/tables; backfill `print_status` from empty | `db/tests_schema.rs` |
-| D2 | Port Printventory scenarios: log printed increments count; failed status; delete event recalculates | `db/tests_print_events.rs` |
-| D3 | `list_files` filter by `print_status` | `db/tests_tag_filter.rs` pattern |
+### PR 4 — MCP print tools
 
-### Phase E — Print lifecycle UI
+Failing MCP tests: `set_print_status` / `log_print_event` change the same rows as the UI work functions; `search_files` accepts `print_filter`.
 
-| Step | Tests first | Verify |
-| --- | --- | --- |
-| E1 | `PrintStatusBadge.test.tsx`: labels, `printed ×N` | Vitest |
-| E2 | `PrintStatusFilter.test.tsx`: filter state → `list_files` args | Vitest |
-| E3 | `LogPrintDialog.test.tsx`: submits `log_print_event` | Vitest |
-| E4 | Inspector section renders history from `get_print_events` | Vitest |
-| E5 | Light/dark snapshot or class tokens present | CSS vars |
+### PR 5 — Queue board (optional, later)
 
-### Phase F — Print queue board (optional)
+Only if Jason wants Kanban. Not required for the requested lifecycle.
 
-| Step | Tests first | Verify |
-| --- | --- | --- |
-| F1 | `get_print_queue_board` returns columns | Rust |
-| F2 | `PrintQueueDialog.test.tsx`: drag calls `set_print_status` | Vitest |
+**Merge order:** 1, then 2, then 3, then 4. PR 5 optional. PR 1 does not depend on print schema.
 
-### Phase G — MCP print tools
-
-| Step | Tests first | Verify |
-| --- | --- | --- |
-| G1 | MCP `log_print_event` / `set_print_status` delegate to same `*_work` as UI | Rust MCP tests |
-
-**Suggested PR merge order:** A → B → C (MCP usable for tagging) → D → E → G → F.
-
-**`docs/PLAN.md`:** After Jason approves this plan, add a short index section pointing here (can be a one-line follow-up docs PR or bundled with Phase A).
+After approval, add a short pointer in `docs/PLAN.md`. Do not rewrite that file in this docs PR.
 
 ---
 
-## 6. Test and coverage expectations
+## 6. Coverage
 
-- **Vitest:** maintain **80%+** statement/branch/function/line (`vitest.config.ts`).
-- **Rust:** no regression vs `scripts/rust-coverage.mjs` floors; add `#[cfg(test)]` for all new pure functions.
-- **Graph coverage:** per `.cursor/rules/graph-coverage.mdc`, report summary + blast radius in each implementation PR; add unit tests until new/changed symbols are linked.
-- **No Tauri e2e harness** for MCP; use loopback HTTP tests in Rust instead.
+- Vitest 80% statements/branches/functions/lines (`vitest.config.ts`).
+- Rust: do not regress `scripts/rust-coverage.mjs` floors.
+- Graph coverage on **code** PRs: `node .cursor/skills/graph-coverage/scripts/graph-coverage.mjs --summary --out "$TEMP/graph-coverage.json"`. Close untested new/changed symbols. Report ratios and blast radius. Static linkage is not executed coverage.
+- This plan PR changes docs only.
 
 ---
 
 ## 7. Risks
 
-| Risk | Note |
+| Risk | Mitigation |
 | --- | --- |
-| **Port clash** | Default port must avoid Printventory `5000` and common dev ports; use configurable default (e.g. `17340`). |
-| **MCP spec drift** | Pin protocol version constant; extend supported set intentionally. |
-| **FTS desync** | Any tag write must use `db/tags.rs` helpers. |
-| **Multi-window** | MCP mutations must `emit_library_changed` like `set_tags`. |
-| **Scope creep** | Filament catalog, Spoolman, parts inventory, in-app AI tagging — defer. |
-| **Windows firewall** | Loopback-only should not prompt; document if user switches to LAN in a future release. |
+| Port 5000 clashes with Printventory | Default **17340**, configurable. |
+| Second SQLite writer | MCP locks `AppState.db` like other commands; keep transactions short. |
+| FTS drift | Tag writes only through `db/tags.rs`. |
+| Multi-window stale UI | Emit `library-changed` after MCP and print writes; extend `tests_library_events.rs`. |
+| Listing SELECT / `FileRow` drift | One PR updates SQL, `FileSeed`, Rust `FileRow`, TS `FileRow`, and tests together. |
+| Toolbar count mismatch | Print filter on `list_files`, `list_tag_counts`, and `list_type_counts`. |
+| Scope | No filament DB, Spoolman, parts, Kanban, or in-app AI in PRs 1–4. |
 
 ---
 
 ## 8. Open design decisions (reply **Defaults** to accept all)
 
-1. **MCP transport** — Streamable HTTP on loopback vs stdio sidecar.  
-   **Default:** Streamable HTTP on **`127.0.0.1`** (Printventory parity).
+1. **MCP transport** — Streamable HTTP on loopback, or stdio sidecar.  
+   **Default:** Streamable HTTP on **`127.0.0.1`**.
 
-2. **Default MCP port** — Fixed `5000` vs dedicated port.  
-   **Default:** **`17340`**, user-configurable in Settings.
+2. **Default port** — Printventory `5000`, or a dedicated port.  
+   **Default:** **`17340`**, editable in the MCP dialog.
 
-3. **In-app AI `generate_tags`** — Port Printventory `aitagging.js` vs Cursor-only.  
-   **Default:** **Cursor-only** for v1; document optional in-app AI as future work.
+3. **Who generates tags** — Cursor via MCP, or also port Printventory `aitagging.js`.  
+   **Default:** **Cursor only** for v1.
 
-4. **Print status storage** — DB columns vs tags like `want` / `queued`.  
-   **Default:** **Dedicated columns** on `files` + `print_events` log (Printventory model).
+4. **Print status storage** — columns + event table, or tags named `want` / `queued`.  
+   **Default:** **`files.print_*` columns + `print_events`**.
 
-5. **Initial status for existing files** — All `unprinted` vs infer from tags.  
-   **Default:** **`unprinted`** for all existing rows at migration.
+5. **Status of existing files after migration** — `unprinted`, or infer from tags.  
+   **Default:** **`unprinted`**.
 
-6. **Untagged-only MCP filter** — Zero tags vs fewer than N tags.  
-   **Default:** **`untagged_only` = zero tags**; optional `max_tags` integer.
+6. **MCP untagged filter** — zero tags, or “few tags”.  
+   **Default:** **`untagged_only` means zero tags**. No `max_tags` in v1.
 
-7. **Filament / printer fields** — Full filament catalog vs text on events.  
-   **Default:** **Free-text `material` and `printer` on `print_events` only** in v1.
+7. **Material and printer on a log row** — catalog tables, or free text.  
+   **Default:** **free-text `material` and `printer`**.
 
-8. **Print queue Kanban** — Ship with first lifecycle UI vs follow-up.  
-   **Default:** **Phase F** after badges + inspector log + filter.
+8. **Kanban queue** — with the first lifecycle UI, or later.  
+   **Default:** **later / optional PR 5**.
 
-9. **MCP enabled at first launch** — On vs off.  
-   **Default:** **Off**; explicit opt-in with experimental warning.
+9. **MCP on first launch** — on or off.  
+   **Default:** **off**.
 
-10. **MCP authentication** — None vs random local token.  
-    **Default:** **None on loopback** (Printventory model); reassess if LAN binding is ever added.
+10. **MCP auth token** — none, or a random local token.  
+    **Default:** **none on loopback**, plus Host/Origin checks.
 
-11. **Cancel outcome** — Support `cancelled` events like Printventory.  
-    **Default:** **Yes**; revert `printing` → `queued` when cancelled.
+11. **`cancelled` log outcome** — include Printventory’s third outcome.  
+    **Default:** **yes**; `printing` + `cancelled` → `queued`.
 
-12. **Link gcode files to STL status** — Same row vs separate.  
-    **Default:** **Per catalog row** (no automatic STL↔gcode pairing in v1).
+12. **STL vs gcode rows** — one status per catalog file, or link pairs.  
+    **Default:** **per catalog row**, no automatic pairing.
+
+13. **MCP thumbnail writes** — copy Printventory `set_thumbnail`, or read-only thumbs.  
+    **Default:** **read existing PNG cache only**. The app already generates thumbnails.
+
+14. **Duration on the log** — omit like Printventory, or store seconds.  
+    **Default:** **optional `duration_secs`**, because the requested log includes duration.
 
 ---
 
 ## 9. Approval
 
-This document is **plan-only**. Implementation PRs wait on Jason’s approval (merge of this plan PR or explicit “go” on phases).
+Plan only. Implementation waits on Jason’s review of [PR 77](https://github.com/rgeldr/3DFileManager/pull/77) (merge or “Defaults” / noted exceptions).
 
-**Checklist for implementation PRs (from `docs/PLAN.md`):**
+**Code PR checklist** (`docs/PLAN.md`):
 
-- [ ] TDD: failing tests committed or described before behavior change
-- [ ] `npm run test:unit` + Rust lib tests green
-- [ ] Graph-coverage run and gaps in new/changed code closed
-- [ ] `/review-bugbot` on implementation PR (or documented manual review)
+- [ ] Failing tests first
+- [ ] `npm run test:unit` and Rust lib tests green
+- [ ] Graph-coverage on new/changed code
+- [ ] `/review-bugbot` or documented manual review
 - [ ] CI green before merge
