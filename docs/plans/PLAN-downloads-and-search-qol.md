@@ -37,7 +37,7 @@ The Downloads view is a Details list (`DownloadsGrid`), not the library icon gri
 
 **Selection contract (unchanged):** `DownloadsGrid` right-click calls `contextMenuDownloadSelection`. Right-click on an unselected row replaces the selection with that path. Right-click on an already selected row keeps the current selection. **Add to library** uses `menu.selection`. **Show in Explorer** uses `menu.path` (the right-clicked row only). **Delete** uses **`menu.selection`**.
 
-**Delete key today:** Downloads rows live inside `.grid-wrap`, so `deleteKeyFocus` returns `"grid"`. Catalog `selected` is cleared while Downloads is open, and Downloads rows have no `data-grid-folder`, so Delete currently does nothing. Leave that unchanged unless open question #3 is overridden. `useKeyboardShortcuts` does not treat `downloadsMenu` as a blocking dialog.
+**Delete key (Jason #3 — Yes):** While Downloads is open, `Delete` recycles `downloadsSelected` like the context menu. Block with `isTypingTarget`, blocking dialogs, and when `downloadsMenu` is open. Catalog `selected` stays empty on Downloads, so wire this in the Downloads branch of `useKeyboardShortcuts`, not catalog `delete_files`.
 
 ### Recommended design (minimal)
 
