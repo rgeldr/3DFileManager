@@ -1,6 +1,22 @@
 fn main() {
-    tauri_build::build();
-    link_gnu_test_manifest();
+    let target = std::env::var("TARGET").unwrap_or_default();
+    if target.contains("windows-msvc") {
+        // Bins and the lib unit-test exe both need one Common Controls v6 manifest.
+        // tauri-build's resource manifest is bins-only, and a second linker manifest
+        // makes the debug app link fail with a duplicate MANIFEST resource.
+        if let Err(error) = tauri_build::try_build(
+            tauri_build::Attributes::new().windows_attributes(
+                tauri_build::WindowsAttributes::new_without_app_manifest(),
+            ),
+        ) {
+            println!("{error:#}");
+            std::process::exit(1);
+        }
+        link_msvc_manifest();
+    } else {
+        tauri_build::build();
+        link_gnu_test_manifest();
+    }
 }
 
 // Rust's default test-harness manifest does not request Common Controls v6.
@@ -36,4 +52,17 @@ fn link_gnu_test_manifest() {
             println!("cargo:warning=could not compile the Windows test manifest: {other:?}");
         }
     }
+}
+
+// rustc-link-arg reaches lib unit tests. rustc-link-arg-tests does not: cargo
+// rejects it unless the package has an integration test target.
+fn link_msvc_manifest() {
+    let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
+        .join("windows/controls.manifest.xml");
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!(
+        "cargo:rustc-link-arg=/MANIFESTINPUT:{}",
+        manifest.display()
+    );
+    println!("cargo:rerun-if-changed={}", manifest.display());
 }
