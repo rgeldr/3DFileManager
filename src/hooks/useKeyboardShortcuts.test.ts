@@ -1,13 +1,15 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const deleteFiles = vi.fn();
+const recycleDownloadPaths = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
     deleteFiles: (...args: unknown[]) => deleteFiles(...args),
+    recycleDownloadPaths: (...args: unknown[]) => recycleDownloadPaths(...args),
   },
 }));
 
@@ -51,12 +53,19 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     runDiskOp,
     setSelected: vi.fn(),
     refreshLists: vi.fn(async () => undefined),
+    downloadsMenu: null,
+    downloadsSelected: [],
+    refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
+    setDownloadsSelected: vi.fn(),
+    setError: vi.fn(),
     ...overrides,
   };
 }
 
 afterEach(() => {
+  cleanup();
   deleteFiles.mockReset();
+  recycleDownloadPaths.mockReset();
   document.body.innerHTML = "";
 });
 
@@ -164,6 +173,91 @@ describe("useKeyboardShortcuts", () => {
     });
     expect(props.openDeleteFolderConfirm).toHaveBeenCalledWith(15);
     expect(props.runDiskOp).not.toHaveBeenCalled();
+  });
+
+  it("recycles downloads selection on Delete and ignores typing targets", () => {
+    recycleDownloadPaths.mockResolvedValue({ failed: [], cancelled: false });
+    const tile = gridTarget();
+    const props = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\a.stl", "C:\\Users\\me\\Downloads\\b.zip"],
+    });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).toHaveBeenCalledWith([
+      "C:\\Users\\me\\Downloads\\a.stl",
+      "C:\\Users\\me\\Downloads\\b.zip",
+    ]);
+
+    recycleDownloadPaths.mockClear();
+    const grid = document.createElement("div");
+    grid.className = "grid-wrap";
+    const input = document.createElement("input");
+    grid.appendChild(input);
+    document.body.appendChild(grid);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
+  });
+
+  it("does not recycle downloads when the context menu or a dialog is open", () => {
+    recycleDownloadPaths.mockResolvedValue({ failed: [], cancelled: false });
+    const tile = gridTarget();
+    const menu = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\a.stl"],
+      downloadsMenu: { path: "C:\\Users\\me\\Downloads\\a.stl" },
+    });
+    renderHook(() => useKeyboardShortcuts(menu));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
+
+    const dialog = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\a.stl"],
+      dialogOpen: true,
+    });
+    renderHook(() => useKeyboardShortcuts(dialog));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
+  });
+
+  it("does not recycle downloads when nothing is selected or focus is outside the grid", () => {
+    recycleDownloadPaths.mockResolvedValue({ failed: [], cancelled: false });
+    const tile = gridTarget();
+    const empty = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: [],
+    });
+    renderHook(() => useKeyboardShortcuts(empty));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
+
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    const selected = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\a.stl"],
+    });
+    renderHook(() => useKeyboardShortcuts(selected));
+    act(() => {
+      outside.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect(recycleDownloadPaths).not.toHaveBeenCalled();
   });
 
   it("removes the listener on unmount", () => {

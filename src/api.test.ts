@@ -92,6 +92,7 @@ const sampleArgs: Record<string, unknown[]> = {
   openInDefaultApp: [1],
   revealFile: [1],
   revealPath: ["C:\\Users\\me\\Downloads\\file.stl"],
+  recycleDownloadPaths: [["C:\\Users\\me\\Downloads\\a.stl"]],
   setDownloadsFolder: ["C:\\Users\\me\\Downloads"],
   listDownloads: [],
   textPreview: [1],
@@ -99,6 +100,12 @@ const sampleArgs: Record<string, unknown[]> = {
   getMcpStatus: [],
   setMcpEnabled: [false],
   setMcpPort: [17340],
+  listPrinters: [],
+  setPrinters: [[{ id: "p1", name: "A1", kind: "bambuLan", host: "10.0.0.1", mqttPort: 8883, ftpsPort: 990, moonrakerPort: 7125, serial: "ABC", certFingerprint: "", enabled: true, profileNotes: "" }]],
+  setPrinterSecret: ["p1", "placeholder-secret"],
+  clearPrinterSecret: ["p1"],
+  testPrinterConnection: ["p1"],
+  printerSnapshots: [],
 };
 
 describe("api command contract", () => {
@@ -125,6 +132,8 @@ describe("api command contract", () => {
       fileId: 1,
       programId: "orca",
     });
+    expect(invokedArgs.find((call) => call.cmd === "printer_snapshots")?.args).toBeUndefined();
+    expect(invokedArgs.find((call) => call.cmd === "list_printers")?.args).toBeUndefined();
   });
 
   it("getSettings and listTags call invoke with their command names and no payload", async () => {

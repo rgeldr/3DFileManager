@@ -38,6 +38,67 @@
   background: rgba(0, 0, 0, 0.45);
 }
 
+.card.card-printers {
+  width: min(720px, 92vw);
+}
+
+.printers-dialog {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.printers-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.printers-list button {
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-sidebar);
+  margin-bottom: 0.25rem;
+}
+
+.printers-list button.selected {
+  border-color: var(--color-accent);
+}
+
+.printer-row-name {
+  display: block;
+  font-weight: 600;
+}
+
+.printer-row-kind {
+  display: block;
+  font-size: 0.85em;
+  color: var(--color-text-muted);
+}
+
+.printers-detail-pane label {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.printers-detail-pane input {
+  width: 100%;
+}
+
+.printers-detail-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.printers-add {
+  width: 100%;
+  margin-bottom: 0.25rem;
+}
+
 .card.card-programs {
   width: min(720px, calc(100% - 32px));
 }

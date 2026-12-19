@@ -9,6 +9,8 @@ struct AppState {
     disk_running: AtomicBool,
     last_recycle_paths: Mutex<Vec<String>>,
     last_recycle_roots: Mutex<Vec<String>>,
+    printer_secrets: Arc<crate::printers::PrinterSecretStore<crate::printers::OsSecretStore>>,
+    printer_manager: Arc<crate::printers::PrinterManager>,
 }
 
 #[derive(serde::Serialize)]
