@@ -941,6 +941,24 @@ describe("AppShell", () => {
     );
     expect(screen.getByText("1 file")).toBeTruthy();
   });
+
+  it("clears the search query when opening a folder from search results", () => {
+    const setQuery = vi.fn();
+    const setBrowse = vi.fn();
+    render(
+      <AppShell
+        app={libraryModel({
+          settings: { ...baseSettings, libraryRoot: "/library" },
+          query: "MTG",
+          setQuery,
+          setBrowse,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "fg-folder" }));
+    expect(setQuery).toHaveBeenCalledWith("");
+    expect(setBrowse).toHaveBeenCalledWith({ type: "folder", id: 2 });
+  });
 });
 
 function fileStub(): FileRow {

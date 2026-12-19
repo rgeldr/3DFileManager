@@ -134,6 +134,50 @@ describe("FolderPicker", () => {
     expect(screen.getByRole("option", { name: "L2" })).toBeTruthy();
   });
 
+  it("resets scrollTop when navigating with the breadcrumb or Up", () => {
+    const deep = [
+      folder(1, null, "L1"),
+      folder(2, 1, "L2"),
+      ...Array.from({ length: 25 }, (_, index) => folder(index + 10, 1, `Child ${index + 1}`)),
+    ];
+    function Harness() {
+      const [browse, setBrowse] = useState<Browse>({ type: "folder", id: 1 });
+      return (
+        <FolderPicker folders={deep} libraryName="Library" browse={browse} onBrowseChange={setBrowse} />
+      );
+    }
+    render(<Harness />);
+    const list = screen.getByRole("listbox", { name: "Destination folder" });
+    Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: 180 });
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(list.scrollTop).toBe(0);
+
+    fireEvent.click(screen.getByRole("option", { name: "L1" }));
+    Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: 180 });
+    fireEvent.click(screen.getByRole("button", { name: "Up one folder" }));
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it("resets scrollTop after Enter opens a folder", () => {
+    const deep = [
+      folder(1, null, "L1"),
+      folder(2, 1, "L2"),
+      ...Array.from({ length: 25 }, (_, index) => folder(index + 10, null, `Folder ${index + 1}`)),
+    ];
+    function Harness() {
+      const [browse, setBrowse] = useState<Browse>({ type: "root" });
+      return (
+        <FolderPicker folders={deep} libraryName="Library" browse={browse} onBrowseChange={setBrowse} />
+      );
+    }
+    render(<Harness />);
+    const list = screen.getByRole("listbox", { name: "Destination folder" });
+    Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: 240 });
+    fireEvent.keyDown(screen.getByRole("option", { name: "L1" }), { key: "Enter" });
+    expect(list.scrollTop).toBe(0);
+    expect(screen.getByRole("option", { name: "L2" })).toBeTruthy();
+  });
+
   it("returns focus to the folder list after stepping in", () => {
     function Harness() {
       const [browse, setBrowse] = useState<Browse>({ type: "root" });

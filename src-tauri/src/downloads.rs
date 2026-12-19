@@ -256,12 +256,20 @@ pub fn recycle_download_paths_in_saved_folder(
     cancel: &AtomicBool,
     progress: impl FnMut(DiskProgress),
 ) -> Result<(Vec<String>, bool), String> {
-    if db.settings().downloads_folder.is_none() {
+    let settings = db.settings();
+    let Some(saved) = settings.downloads_folder.as_deref() else {
         return Err("Choose a Downloads folder first.".into());
+    };
+    let root = Path::new(saved);
+    if saved_root_redirects(root) || !root.is_dir() {
+        return Err("The Downloads folder is missing.".into());
     }
     let mut allowed = Vec::new();
     let mut failed = Vec::new();
     for path in paths {
+        if !Path::new(path).exists() {
+            continue;
+        }
         match reveal_download_in_folder(db, path) {
             Ok(canonical) => allowed.push(canonical.to_string_lossy().to_string()),
             Err(message) => failed.push(format!("{path}: {message}")),
@@ -821,6 +829,26 @@ mod tests {
     }
 
     #[test]
+    fn reveal_download_in_folder_stays_inside_the_saved_root() {
+        let dir = temp_dir("dl-reveal-helper");
+        let downloads = dir.join("downloads");
+        let outside = dir.join("outside");
+        fs::create_dir_all(&downloads).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let inside = downloads.join("part.stl");
+        let away = outside.join("part.stl");
+        fs::write(&inside, b"s").unwrap();
+        fs::write(&away, b"s").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let shown = reveal_download_in_folder(&db, &inside.to_string_lossy()).unwrap();
+        assert!(shown.ends_with("part.stl"), "{}", shown.display());
+        let err = reveal_download_in_folder(&db, &away.to_string_lossy()).unwrap_err();
+        assert!(err.contains("outside"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn recycle_download_paths_respects_saved_folder_containment() {
         use std::sync::atomic::AtomicBool;
         let dir = temp_dir("dl-recycle");
@@ -855,6 +883,63 @@ mod tests {
         assert!(!cancelled);
         assert_eq!(failed.len(), 1);
         assert!(away.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_requires_a_saved_folder() {
+        use std::sync::atomic::AtomicBool;
+        let dir = temp_dir("dl-recycle-unset");
+        let db = open_db(&dir);
+        let cancel = AtomicBool::new(false);
+        let err = recycle_download_paths_in_saved_folder(&db, &["part.stl".into()], &cancel, |_| {})
+            .unwrap_err();
+        assert!(err.contains("Downloads"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_skips_a_missing_listed_file() {
+        use std::sync::atomic::AtomicBool;
+        let dir = temp_dir("dl-recycle-missing-file");
+        let downloads = dir.join("downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let missing = downloads.join("gone.stl");
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let cancel = AtomicBool::new(false);
+        let (failed, cancelled) = recycle_download_paths_in_saved_folder(
+            &db,
+            &[missing.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        assert!(!cancelled);
+        assert!(failed.is_empty(), "{failed:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recycle_download_paths_errors_when_saved_folder_is_missing() {
+        use std::sync::atomic::AtomicBool;
+        let dir = temp_dir("dl-recycle-missing-root");
+        let downloads = dir.join("downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let inside = downloads.join("part.stl");
+        fs::write(&inside, b"s").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        fs::remove_dir_all(&downloads).unwrap();
+        let cancel = AtomicBool::new(false);
+        let err = recycle_download_paths_in_saved_folder(
+            &db,
+            &[inside.to_string_lossy().to_string()],
+            &cancel,
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(err.contains("missing"), "{err}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

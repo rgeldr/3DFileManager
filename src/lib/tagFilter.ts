@@ -154,11 +154,7 @@ export function folderNameMatchesTokens(name: string, tokens: string[]): boolean
   return true;
 }
 
-function folderSort(a: FolderRow, b: FolderRow): number {
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
-}
-
-function folderInSearchScope(
+export function folderInSearchScope(
   folders: FolderRow[],
   folderId: number,
   browse: Browse,
@@ -200,7 +196,7 @@ export function gridFolderRows(input: {
         folderNameMatchesTokens(folder.name, tokens) &&
         folderInSearchScope(input.folders, folder.id, input.browse, input.scope),
     )
-    .sort(folderSort);
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
 export function centerSubfolders(input: {

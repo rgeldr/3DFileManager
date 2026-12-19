@@ -176,6 +176,7 @@ async fn delete_folder() {\n\
             ("delete_files", "files"),
             ("move_files", "files"),
             ("recycle_paths", "files"),
+            ("recycle_download_paths", "files"),
             ("recycle_last_import", "files"),
             ("set_tags", "tags"),
             ("set_creator_under_folder", "tags"),

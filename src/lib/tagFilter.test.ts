@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   browseIsFiltered,
   centerSubfolders,
+  folderInSearchScope,
   folderNameMatchesTokens,
   gridFolderRows,
   searchQueryTokens,
@@ -197,6 +198,29 @@ describe("folderNameMatchesTokens", () => {
   });
 });
 
+describe("folderInSearchScope", () => {
+  const folders: FolderRow[] = [
+    { id: 1, parentId: null, name: "Games", relpath: "Games", sortOrder: 0 },
+    { id: 2, parentId: 1, name: "MTG Life Counter", relpath: "Games/MTG Life Counter", sortOrder: 0 },
+    { id: 3, parentId: null, name: "Terrain", relpath: "Terrain", sortOrder: 1 },
+  ];
+
+  it("includes every folder for entire-library search and at the library root", () => {
+    expect(folderInSearchScope(folders, 2, { type: "folder", id: 3 }, "library")).toBe(true);
+    expect(folderInSearchScope(folders, 2, { type: "root" }, "folder")).toBe(true);
+  });
+
+  it("keeps descendants, drops the open folder, and rejects folders outside the subtree", () => {
+    expect(folderInSearchScope(folders, 2, { type: "folder", id: 1 }, "folder")).toBe(true);
+    expect(folderInSearchScope(folders, 1, { type: "folder", id: 1 }, "folder")).toBe(false);
+    expect(folderInSearchScope(folders, 2, { type: "folder", id: 3 }, "folder")).toBe(false);
+  });
+
+  it("returns false when a parent row is missing from the tree", () => {
+    expect(folderInSearchScope(folders, 99, { type: "folder", id: 1 }, "folder")).toBe(false);
+  });
+});
+
 describe("gridFolderRows", () => {
   const folders: FolderRow[] = [
     { id: 1, parentId: null, name: "Games", relpath: "Games", sortOrder: 0 },
@@ -296,6 +320,98 @@ describe("gridFolderRows", () => {
         scope: "library",
       }).map((row) => row.name),
     ).toEqual(["Alpha Mods", "Beta Mods", "Zulu Mods"]);
+  });
+
+  it("hides folder hits when tag or type filters are active", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 1,
+        selectedTypeCount: 0,
+        scope: "library",
+      }),
+    ).toEqual([]);
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 1,
+        scope: "library",
+      }),
+    ).toEqual([]);
+  });
+
+  it("includes matches outside the open folder for entire-library search and at the library root", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "folder", id: 3 },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+      }).map((row) => row.name),
+    ).toEqual(["MTG Life Counter"]);
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "folder",
+      }).map((row) => row.name),
+    ).toEqual(["MTG Life Counter"]);
+  });
+
+  it("matches folder names only, not parent path segments", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "Games",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+      }).map((row) => row.name),
+    ).toEqual(["Games"]);
+  });
+
+  it("keeps direct-child folders when the query has no letters or numbers", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "***",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+      }).map((row) => row.name),
+    ).toEqual(["Games", "Terrain"]);
+  });
+
+  it("returns no folder rows while browsing Downloads", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "downloads" },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+      }),
+    ).toEqual([]);
   });
 });
 
