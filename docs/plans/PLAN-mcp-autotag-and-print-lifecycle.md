@@ -173,7 +173,7 @@ Use `schema_column_exists` before `ALTER`, matching v4.
 - File context menu: **Set print status…** and **Log print…** for the current selection (same multi-select rule as bulk tags).
 - CSS variables in `tokens.css` for both themes; `@import` a small `print-status.css`.
 
-**Kanban.** Defer. Status + log + filter already satisfy the requested lifecycle. A queue board is a later optional PR.
+**Kanban (PR 5).** Modal board with columns Want / Queued / Printing / Printed / Failed (`print-queue-ui.js` pattern): list cards from `get_print_queue_board`, drag-and-drop between columns calls `set_print_status`. **Start print** on want/queued cards moves to `printing`. Dark/light styling via `tokens.css` + `print-queue.css`.
 
 **MCP (after both MCP and lifecycle exist).** Add `set_print_status`, `log_print_event`, `list_print_events`, and `print_filter` on `search_files`. Same `*_work` functions as the UI.
 
@@ -244,11 +244,18 @@ Browser-check dark and light after this PR (badges, inspector, filter).
 
 Failing MCP tests: `set_print_status` / `log_print_event` change the same rows as the UI work functions; `search_files` accepts `print_filter`.
 
-### PR 5 — Queue board (optional, later)
+### PR 5 — Print queue Kanban
 
-Only if Jason wants Kanban. Not required for the requested lifecycle.
+| Step | Failing tests first | Verify |
+| --- | --- | --- |
+| 1 | `get_print_queue_board` returns five columns with file ids/names | `db/tests_print_events.rs` or `tests_print_queue.rs` |
+| 2 | `set_print_status` from board column keys matches queue transitions | Rust |
+| 3 | `PrintQueueDialog.test.tsx`: drop handler calls `setPrintStatus`; start print → `printing` | Vitest |
+| 4 | Menu or toolbar entry opens board; `tokens.css` column/card colors in dark and light | Vitest + manual |
 
-**Merge order:** 1, then 2, then 3, then 4. PR 5 optional. PR 1 does not depend on print schema.
+Expected: `get_print_queue_board` command, `PrintQueueDialog.tsx`, `print-queue.css` imported from `index.css`.
+
+**Merge order:** 1 → 2 → 3 → 4 → **5** (stacked). PR 1 does not depend on print schema.
 
 After approval, add a short pointer in `docs/PLAN.md`. Do not rewrite that file in this docs PR.
 
@@ -273,13 +280,13 @@ After approval, add a short pointer in `docs/PLAN.md`. Do not rewrite that file 
 | Multi-window stale UI | Emit `library-changed` after MCP and print writes; extend `tests_library_events.rs`. |
 | Listing SELECT / `FileRow` drift | One PR updates SQL, `FileSeed`, Rust `FileRow`, TS `FileRow`, and tests together. |
 | Toolbar count mismatch | Print filter on `list_files`, `list_tag_counts`, and `list_type_counts`. |
-| Scope | No filament DB, Spoolman, parts, Kanban, or in-app AI in PRs 1–4. |
+| Scope | No filament DB, Spoolman, parts, or in-app AI. Kanban ships in PR 5. |
 
 ---
 
 ## 8. Design decisions — locked (Jason: **Defaults**, PR #77, 19 Dec 2026)
 
-All fourteen defaults below are **approved** for implementation. No further design churn unless Jason reopens a item.
+All fourteen defaults below are **approved** for implementation. **Amendment (19 Dec 2026):** Jason asked to **include the Kanban print-queue board** — item **8** is updated; ship as **PR 5** stacked after PR 4. No other design churn unless Jason reopens an item.
 
 ## 8a. Open design decisions (reference; defaults accepted)
 
@@ -304,8 +311,8 @@ All fourteen defaults below are **approved** for implementation. No further desi
 7. **Material and printer on a log row** — catalog tables, or free text.  
    **Default:** **free-text `material` and `printer`**.
 
-8. **Kanban queue** — with the first lifecycle UI, or later.  
-   **Default:** **later / optional PR 5**.
+8. **Kanban queue** — with the first lifecycle UI, or stacked PR 5.  
+   **Locked:** **included — PR 5** Kanban board (Want / Queued / Printing / Printed / Failed), stacked after MCP print tools (PR 4).
 
 9. **MCP on first launch** — on or off.  
    **Default:** **off**.
