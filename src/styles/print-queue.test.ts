@@ -18,5 +18,8 @@ describe("print queue styles", () => {
     expect(tokens).toContain(':root[data-theme="dark"]');
     expect(tokens).toContain(':root[data-theme="light"]');
     expect(queueCss).toContain("var(--print-queue-card-bg)");
+    expect(queueCss).toContain(".print-queue-column.is-drop-target");
+    expect(queueCss).toContain("var(--color-accent)");
+    expect(queueCss).toContain(".print-queue-drag-ghost");
   });
 });
