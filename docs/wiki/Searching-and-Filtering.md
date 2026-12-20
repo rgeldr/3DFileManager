@@ -1,6 +1,6 @@
 # Searching and Filtering
 
-The toolbar narrows the file list in the library. File counts in the File Types and Tags menus follow the current search, creator, and folder scope. These controls are disabled while **Downloads** is open; use column headers there to sort instead.
+The toolbar narrows the file list in the library. File counts in the **File Types**, **Tags**, and **Print** menus follow the current search, creator, and folder scope. These controls are disabled while **Downloads** is open; use column headers there to sort instead.
 
 ## Search
 
@@ -21,6 +21,15 @@ Open **Tags** and check one or more tags.
 
 **Clear** inside the menu unchecks the tags.
 
+## Print status
+
+Open **Print** and pick a pipeline status or history scope:
+
+- Status values: **Unprinted**, **Want**, **Queued**, **Printing**, **Printed**, **Failed**
+- **Ever printed** and **Never printed** match files with or without any successful **Printed** log row
+
+**All prints** clears the print filter inside this menu. Pipeline details and the Kanban board are in [Print lifecycle](Print-Lifecycle).
+
 ## Creator and sort
 
 **Creator** limits the list to one creator, or **All creators**.
@@ -29,7 +38,7 @@ Open **Tags** and check one or more tags.
 
 ## Clear
 
-**Clear** next to the search box is enabled while search, file types, tags, or creator is set. It clears all four. It does not change the folder, the sort, or Current folder / Entire library.
+**Clear** next to the search box is enabled while search, file types, tags, creator, or print status is set. It clears all five. It does not change the folder, the sort, or Current folder / Entire library.
 
 When file types or tags hide every file, the empty grid also shows **Clear filters**. That button clears the file type and tag selections and leaves search, creator, sort, and scope as they are. Search or creator alone can also produce “No files match the current filters”; in that case the empty-grid button is hidden and the toolbar **Clear** is the control that resets them.
 

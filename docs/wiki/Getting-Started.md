@@ -31,7 +31,7 @@ You can rename or delete those folders later. Delete is only offered for an empt
 - The left pane is the folder tree. **Downloads** below the tree opens a separate file list for a folder you configure (see below). Drag the splitter to resize the tree. A clipped folder name shows the full name in a tooltip.
 - The center is the file list for the folder you selected. The library root shows the top-level folders.
 - The right pane is details and preview for the selected file. The pin button collapses it. Drag its splitter to resize it, and drag the preview splitter to change the preview height.
-- The toolbar has search, Clear, search scope, File Types, Tags, Creator, and Sort.
+- The toolbar has search, Clear, search scope, File Types, Tags, Print, Creator, and Sort.
 - The status bar shows how many files are listed, how many are selected, and a thumbnail count while thumbnails are still generating. The view buttons are Medium, Large, Extra large, List, and Details.
 
 View, theme, pane widths, preview height, whether details are pinned, and search scope are restored the next time the app opens.
@@ -61,7 +61,7 @@ Click **Downloads** in the sidebar to browse supported print files in a Windows 
 
 1. Choose **File > Set Downloads folder…** or click **Set Downloads folder…** in the empty state.
 2. The center pane lists compatible files in a Details-style table (name, folder, size, dates, full path). Sort by clicking a column header.
-3. Select files, then right-click for **Add to library** or **Show in Explorer**. **Add to library** opens a dialog where you pick the destination folder in the library tree, set optional creator and tags, and import. After a successful import the app opens the destination folder and selects the new files.
+3. Select files, then right-click for **Add to library**, **Show in Explorer**, or **Delete** (sends the file to the Recycle Bin). With the file list focused, **Delete** on the keyboard does the same. **Add to library** opens a dialog where you pick the destination folder in the library tree, set optional creator and tags, and import. The folder list in that dialog scrolls back to the top when you change folders. After a successful import the app opens the destination folder and selects the new files.
 4. Click **Refresh** in the toolbar to rescan the Downloads folder.
 
 The library search box, file-type filter, tag filter, creator filter, and sort menu do not apply while Downloads is open. If the walk hits size limits (deep folders or very large trees), a banner says the list is truncated.
