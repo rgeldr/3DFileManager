@@ -34,7 +34,7 @@ function app(overrides: Partial<LibraryModel> = {}) {
   const calls = {
     setPrintersOpen: vi.fn(),
     setError: vi.fn(),
-    setToast: vi.fn(),
+    showToast: vi.fn(),
   };
   const model = {
     printersOpen: true,
@@ -99,7 +99,7 @@ describe("PrintersDialog", () => {
     await screen.findByText("MK");
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
     await waitFor(() => expect(testPrinterConnection).toHaveBeenCalledWith("p1"));
-    expect(calls.setToast).toHaveBeenCalledWith("TCP port 7125 is reachable.");
+    expect(calls.showToast).toHaveBeenCalledWith("TCP port 7125 is reachable.");
   });
 
   it("validatePrinterDraft guards Bambu serial when host is set", () => {

@@ -37,6 +37,17 @@ async fn get_json(url: &str, api_key: Option<&str>) -> Result<Value, String> {
         .map_err(|e| redact_secret(&e.to_string(), api_key))
 }
 
+pub fn moonraker_test_connection_message(moonraker_version: Option<&str>, klippy_state: &str) -> String {
+    let reachable = match moonraker_version.filter(|v| !v.is_empty()) {
+        Some(version) => format!("Moonraker {version} is reachable"),
+        None => "Moonraker is reachable".to_string(),
+    };
+    if klippy_state == "shutdown" || klippy_state == "error" {
+        return format!("{reachable}, but Klippy is {klippy_state}.");
+    }
+    format!("{reachable}. Klippy is {klippy_state}.")
+}
+
 pub async fn test_moonraker(printer: &PrinterConfig, api_key: Option<&str>) -> Result<String, String> {
     let base = moonraker_http_base(&printer.host, printer.moonraker_port);
     let server = get_json(&format!("{base}/server/info"), api_key).await?;
@@ -45,18 +56,10 @@ pub async fn test_moonraker(printer: &PrinterConfig, api_key: Option<&str>) -> R
         .pointer("/result/state")
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
-    let moonraker = server
+    let moonraker_version = server
         .pointer("/result/moonraker_version")
-        .and_then(|v| v.as_str())
-        .unwrap_or("unknown");
-    if klippy == "shutdown" || klippy == "error" {
-        return Ok(format!(
-            "Moonraker {moonraker} is reachable, but Klippy is {klippy}."
-        ));
-    }
-    Ok(format!(
-        "Moonraker {moonraker} is reachable. Klippy is {klippy}."
-    ))
+        .and_then(|v| v.as_str());
+    Ok(moonraker_test_connection_message(moonraker_version, klippy))
 }
 
 async fn ws_session(
@@ -229,6 +232,39 @@ mod tests {
         let message = test_moonraker(&printer(port), None).await.unwrap();
         assert!(message.contains("0.9.0"), "{message}");
         assert!(message.contains("ready"), "{message}");
+    }
+
+    #[test]
+    fn test_connection_message_omits_missing_moonraker_version() {
+        let message = moonraker_test_connection_message(None, "ready");
+        assert_eq!(message, "Moonraker is reachable. Klippy is ready.");
+        assert!(!message.contains('?'));
+    }
+
+    #[tokio::test]
+    async fn test_moonraker_without_version_string() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 2048];
+                let n = stream.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let body = if req.contains("/printer/info") {
+                    r#"{"result":{"state":"ready"}}"#
+                } else {
+                    r#"{"result":{}}"#
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        let message = test_moonraker(&printer(port), None).await.unwrap();
+        assert_eq!(message, "Moonraker is reachable. Klippy is ready.");
     }
 
     #[tokio::test]

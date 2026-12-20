@@ -15,7 +15,7 @@ function mergeList(items: PrinterListItem[]): PrinterConfig[] {
 }
 
 export function PrintersDialog({ app }: { app: LibraryModel }) {
-  const { printersOpen, setPrintersOpen, setError, setToast } = app;
+  const { printersOpen, setPrintersOpen, setError, showToast } = app;
   const [printers, setPrinters] = useState<PrinterConfig[]>([]);
   const [hasSecretById, setHasSecretById] = useState<Record<string, boolean>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -139,7 +139,7 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
       const ok = await persistForAction(printers, { requireValidSelectedId: selected.id });
       if (!ok) return;
       const result = await api.testPrinterConnection(selected.id);
-      setToast(result.message);
+      showToast(result.message);
       const rows = await api.listPrinters();
       const configs = mergeList(rows);
       saved.current = configs;
