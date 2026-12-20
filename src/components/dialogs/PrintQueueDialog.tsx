@@ -190,6 +190,7 @@ export function PrintQueueDialog({ app }: { app: LibraryModel }) {
                   isDragging={dragUi.active && dragUi.cardId === card.id}
                   onPointerDown={onCardPointerDown(card)}
                   onStartPrint={() => void moveCard(card.id, "printing")}
+                  onRemove={() => void moveCard(card.id, "unprinted")}
                 />
               ))}
             </div>
@@ -214,11 +215,13 @@ function QueueCard({
   isDragging,
   onPointerDown,
   onStartPrint,
+  onRemove,
 }: {
   card: PrintQueueCard;
   isDragging: boolean;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onStartPrint: () => void;
+  onRemove: () => void;
 }) {
   const canStart = card.printStatus === "want" || card.printStatus === "queued";
   return (
@@ -228,7 +231,18 @@ function QueueCard({
       onDragStart={(event) => event.preventDefault()}
       onPointerDown={onPointerDown}
     >
-      <span>{card.sortName}</span>
+      <div className="print-queue-card-header">
+        <span className="print-queue-card-title">{card.sortName}</span>
+        <button
+          type="button"
+          className="print-queue-card-remove"
+          aria-label={`Remove ${card.sortName} from board`}
+          title="Remove from board"
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
       {canStart ? (
         <button type="button" aria-label={`Start print ${card.sortName}`} onClick={onStartPrint}>
           Start print

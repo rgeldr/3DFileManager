@@ -24,5 +24,13 @@ describe("print queue styles", () => {
     expect(queueCss).toMatch(/\.print-queue-card\s*\{[^}]*user-select:\s*none/s);
     expect(queueCss).toContain("cursor: grab");
     expect(queueCss).toContain("cursor: grabbing");
+    expect(queueCss).toContain(".print-queue-card-header");
+    expect(queueCss).toContain(".print-queue-card-remove");
+    expect(queueCss).toContain("var(--color-text-muted)");
+    expect(queueCss).toContain("var(--color-text)");
+    expect(queueCss).toContain("var(--color-border)");
+    expect(queueCss).toMatch(/\.print-queue-card-remove\s*\{[^}]*min-width:\s*24px/s);
+    expect(queueCss).toMatch(/\.print-queue-card-remove\s*\{[^}]*min-height:\s*24px/s);
+    expect(queueCss).toContain(".print-queue-card-remove:focus-visible");
   });
 });

@@ -17,8 +17,8 @@ const BOARD = {
   want: [{ id: 1, sortName: "hook", printStatus: "want", printCount: 0 }],
   queued: [{ id: 2, sortName: "clip", printStatus: "queued", printCount: 0 }],
   printing: [{ id: 3, sortName: "bracket", printStatus: "printing", printCount: 0 }],
-  printed: [],
-  failed: [],
+  printed: [{ id: 4, sortName: "base", printStatus: "printed", printCount: 1 }],
+  failed: [{ id: 5, sortName: "gear", printStatus: "failed", printCount: 0 }],
 };
 
 beforeEach(() => {
@@ -126,6 +126,57 @@ describe("PrintQueueDialog", () => {
     fireEvent.pointerUp(window, { pointerId: 5, clientX: 80, clientY: 80 });
     expect(setPrintStatus).not.toHaveBeenCalled();
     fireEvent.click(button);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "printing"));
+  });
+
+  it("shows a Remove button on every Kanban card in each column", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    expect(await screen.findByText("hook")).toBeTruthy();
+    const cards = [
+      ["Want", "hook"],
+      ["Queued", "clip"],
+      ["Printing", "bracket"],
+      ["Printed", "base"],
+      ["Failed", "gear"],
+    ] as const;
+    for (const [column, name] of cards) {
+      const remove = screen.getByRole("button", { name: `Remove ${name} from board` });
+      expect(screen.getByRole("group", { name: column }).contains(remove)).toBe(true);
+      expect(remove.getAttribute("title")).toBe("Remove from board");
+      expect(remove.getAttribute("type")).toBe("button");
+      expect(remove.textContent).toBe("×");
+    }
+    expect(screen.getByRole("button", { name: "Start print hook" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start print clip" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start print bracket" })).toBeNull();
+  });
+
+  it("removes a card from the board via unprinted without starting a pointer drag", async () => {
+    const { model, refreshLists } = app();
+    render(<PrintQueueDialog app={model} />);
+    const remove = await screen.findByRole("button", { name: "Remove hook from board" });
+    fireEvent.pointerDown(remove, { button: 0, pointerId: 13, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 13, clientX: 80, clientY: 80, buttons: 1 });
+    fireEvent.pointerUp(window, { pointerId: 13, clientX: 80, clientY: 80 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+    getPrintQueueBoard.mockClear();
+    fireEvent.click(remove);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "unprinted"));
+    await waitFor(() => expect(getPrintQueueBoard).toHaveBeenCalled());
+    expect(refreshLists).toHaveBeenCalled();
+  });
+
+  it("removes a printed card and keeps Start print working after keyboard focus", async () => {
+    const { model, refreshLists } = app();
+    render(<PrintQueueDialog app={model} />);
+    const removePrinted = await screen.findByRole("button", { name: "Remove base from board" });
+    removePrinted.focus();
+    expect(document.activeElement).toBe(removePrinted);
+    fireEvent.click(removePrinted);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(4, "unprinted"));
+    expect(refreshLists).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start print hook" }));
     await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "printing"));
   });
 
