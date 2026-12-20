@@ -134,6 +134,7 @@ pub(crate) fn complete_thumbnail(
     apply_thumb_action(db, candidate, action)
 }
 
+#[cfg(test)]
 pub(crate) fn next_thumbnail_work(db: &AppDb) -> Result<Option<ThumbJob>, String> {
     let Some((candidate, root)) = claim_thumbnail_for_classify(db)? else {
         return Ok(None);

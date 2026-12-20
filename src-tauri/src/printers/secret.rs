@@ -42,17 +42,20 @@ impl<S: SecretStore + Clone> PrinterSecretStore<S> {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Default)]
 pub struct MemSecretStore {
     values: Arc<Mutex<HashMap<(String, String), String>>>,
 }
 
+#[cfg(test)]
 impl MemSecretStore {
     pub fn new() -> Self {
         Self::default()
     }
 }
 
+#[cfg(test)]
 impl SecretStore for MemSecretStore {
     fn get(&self, service: &str, account: &str) -> Result<Option<String>, String> {
         let map = self.values.lock().map_err(|e| e.to_string())?;

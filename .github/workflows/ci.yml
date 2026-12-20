@@ -35,6 +35,11 @@ jobs:
       - name: Generate ACL manifests
         run: npm run tauri build -- --no-bundle
 
+      - name: Rust lib warnings as errors
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --lib
+
       - name: npm test
         run: npm test
 
