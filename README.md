@@ -8,15 +8,72 @@ How to use the app is on the [wiki](https://github.com/rgeldr/3DFileManager/wiki
 
 - Library folder chosen on first launch. **File > Move library** moves it later. An empty library starts with FDM Prints, Models, and Wargaming Terrain.
 - Nested folders. Create, rename, and delete an empty folder. Right-click a folder in the tree or the file grid for the same folder menu. Drag a folder in the tree or the grid onto another folder to move it.
-- **Downloads** in the sidebar lists supported files under a folder you set with **File > Set Downloads folder…**. Right-click files there for **Add to library** (pick the destination folder in a tree browser, then import with the same creator and tag fields as a normal import) or **Show in Explorer**.
+- **Downloads** in the sidebar lists supported files under a folder you set with **File > Set Downloads folder…**. Right-click for **Add to library** (folder tree picker with scroll reset when you change folders; optional creator and tags), **Show in Explorer**, or **Delete** (Recycle Bin). With the Downloads list focused, **Delete** on the keyboard sends the selection to the Recycle Bin too.
 - **File > New window** (`Ctrl+N`) opens another library window in the same process. Starting the app again while it is running opens a new window instead of a second process. Windows share one catalog; each window keeps its own browse location, selection, and search until a change elsewhere refreshes it.
 - Import files, folders, and zip, rar, and 7z archives by dropping them on the window or from the File menu. Same-volume files are hard-linked; otherwise they are copied. Duplicates are detected by hash.
-- Sort name, creator, notes, and tags on each file. Search matches those fields plus the original file name. Filter by file type, tag (any or all), and creator. Search the current folder or the whole library.
+- Sort name, creator, notes, and tags on each file. Search matches those fields plus the original file name. Matching **folders by name** appear above matching files: **Entire library** and the library root search every folder; **Current folder** searches the open folder’s subtree. Double-click a folder hit to open it and clear the query. Folder hits hide while a tag, file-type, creator, or **Print** filter is active. Filter by file type, tag (any or all), creator, and print status. Search the current folder or the whole library.
 - Views: Medium, Large, Extra large, List, and Details. Sort by name, size, date modified, date added, or creator. Dark and light themes.
 - Resizable folder tree, details pane, and preview. The details pane can be pinned shut. Widths, preview height, view, theme, pin, and search scope are restored next launch.
 - Mesh preview for stl, obj, and 3mf up to 150 MB. Thumbnails for images, meshes, and several slicer formats. Drag a file out to Explorer or a slicer. Open, Open in…, and Show in Explorer use the file’s catalog entry. Open in… starts a program you add under View > External programs.
 - **File > Backup library**, **Import backup**, **Rescan library**, and **Clear thumbnail cache**. Missing files can be reviewed and removed from the catalog.
 - **Help > About** shows the version (linked to [GitHub Releases](https://github.com/rgeldr/3DFileManager/releases)), file count, folder count, and size on disk, and can check for updates.
+- **Help > MCP Server…** exposes an optional loopback MCP server for [Cursor](https://cursor.com) auto-tagging (off on first launch). **View > Print queue…** opens a Kanban board for print pipeline status. **View > Printers…** configures Bambu Lab A1 (LAN MQTT) and Moonraker printers; live status appears in the sidebar **Printers** panel.
+- **Print lifecycle:** statuses **Unprinted**, **Want**, **Queued**, **Printing**, **Printed**, and **Failed**; inspector and context-menu controls; **Log print** history; toolbar **Print** filter. See the [wiki guides](#wiki-guides) below.
+
+## Wiki guides
+
+End-user setup and workflows live on the [GitHub Wiki](https://github.com/rgeldr/3DFileManager/wiki):
+
+- [Getting Started](https://github.com/rgeldr/3DFileManager/wiki/Getting-Started) — install, library folder, Downloads
+- [Searching and Filtering](https://github.com/rgeldr/3DFileManager/wiki/Searching-and-Filtering) — search, folders in results, print filter
+- [MCP Server](https://github.com/rgeldr/3DFileManager/wiki/MCP-Server) — Cursor `mcp.json`, tools, security
+- [Print lifecycle](https://github.com/rgeldr/3DFileManager/wiki/Print-Lifecycle) — status, log, Kanban queue
+- [Printers](https://github.com/rgeldr/3DFileManager/wiki/Printers) — Bambu A1 and Moonraker (Elegoo Centauri Carbon / Klipper)
+
+The sections below summarize what shipped on `main` so you can configure everything without hunting the repo.
+
+### Cursor MCP auto-tagging
+
+1. Choose a library folder, then open **Help → MCP Server…**
+2. Enable **Enable MCP server** (default **off** on first launch). Port defaults to **17340**; apply a new port by leaving the field.
+3. Confirm **Running on 127.0.0.1:***port*. Click **Copy JSON** for the exact Cursor configuration (matches the textarea in the dialog).
+4. Add it to Cursor (project `.cursor/mcp.json`, user `mcp.json`, or Cursor MCP settings). Example for the default port:
+
+```json
+{
+  "mcpServers": {
+    "3d-file-library": {
+      "url": "http://127.0.0.1:17340/mcp"
+    }
+  }
+}
+```
+
+5. Keep the app running while Cursor uses MCP. The server binds **127.0.0.1** only and accepts loopback `Host` values (`127.0.0.1` or `localhost`). There is no password; any local process can change catalog metadata when MCP is on.
+
+**Tools:** `search_files` (`untagged_only`, `print_filter`), `get_file` (optional thumbnail), `list_tags`, `add_file_tags`, `set_file_tags`, `update_file_meta`, `get_library_stats`, `set_print_status`, `log_print_event`, `list_print_events`. Typical tagging: search untagged files, inspect with thumbnails when needed, merge tags, let the UI refresh. Details: [MCP Server wiki](https://github.com/rgeldr/3DFileManager/wiki/MCP-Server).
+
+### Print lifecycle and queue
+
+| Status | Meaning |
+| --- | --- |
+| **Unprinted** | Default; badge hidden until you move the file into the pipeline or log a print |
+| **Want** / **Queued** / **Printing** | Pipeline stages |
+| **Printed** / **Failed** | Last outcome; a **Printed** badge shows **Printed ×N** when the successful-print count is greater than zero |
+
+Manage status from the inspector **Print status** dropdown, **Set print status…** on the context menu, toolbar **Print** filter, and MCP. **Log print…** records outcome (**Printed**, **Failed**, or **Cancelled**), quantity, time, and optional material, printer, notes, and duration (seconds). **Cancelled** during **Printing** returns the file to **Queued**.
+
+Open **View → Print queue…** for columns **Want | Queued | Printing | Printed | Failed**. Drag cards between columns or use **Start print** on **Want** / **Queued** cards. Full detail: [Print lifecycle wiki](https://github.com/rgeldr/3DFileManager/wiki/Print-Lifecycle).
+
+### Printer monitoring (phase 1)
+
+Profiles live in `%APPDATA%\3D File Library\printers.json`. LAN access codes and Moonraker API keys are stored in **Windows Credential Manager** only—not in `library.db` or library backup.
+
+**Bambu Lab A1:** On the printer, enable **Settings → WLAN → LAN Only Mode**, note the **Access code** and case-sensitive **Serial number**, and use the printer’s LAN IP. In the app: **View → Printers… → Add Bambu A1…**, fill **Host or IP**, **Serial number**, **MQTT port** `8883`, and the access code, then **Test connection**. The first successful TLS connection on port **8883** pins the printer certificate fingerprint in `printers.json`.
+
+**Moonraker (e.g. Elegoo Centauri Carbon on Klipper):** Moonraker must listen on the LAN at `http://<ip>:7125`. In `moonraker.conf`, add your PC to `[authorization] trusted_clients` **or** use an API key (sent as `X-Api-Key`). In the app: **View → Printers… → Add Moonraker…**, **Host or IP**, port **7125**, optional API key if not trusted, then **Test connection**.
+
+Live rows appear under **Printers** in the sidebar. Remote start/upload is not in phase 1. Step-by-step and troubleshooting: [Printers wiki](https://github.com/rgeldr/3DFileManager/wiki/Printers).
 
 ## Formats
 
@@ -133,7 +190,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --test-threads
 The catalog and settings are not inside the library folder. They live in `%APPDATA%\3D File Library\` (`dirs::data_dir()` plus `3D File Library`):
 
 - `library.db`
-- `settings.json` with `libraryRoot`, `theme`, `gridSize`, `sidebarWidth`, `inspectorWidth`, `previewHeight`, `inspectorPinned`, `searchScope`, `thumbRetry`, `downloadsFolder`, and `externalPrograms`
+- `settings.json` with `libraryRoot`, `theme`, `gridSize`, `sidebarWidth`, `inspectorWidth`, `previewHeight`, `inspectorPinned`, `searchScope`, `thumbRetry`, `downloadsFolder`, `externalPrograms`, `enableMcpServer` (default false), and `mcpPort` (default 17340)
+- `printers.json` (printer profiles; secrets in Windows Credential Manager)
 - `thumbs\{sha256}.png`
 - `debug.log`
 
