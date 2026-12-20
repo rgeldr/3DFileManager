@@ -64,7 +64,7 @@ Click **Downloads** in the sidebar to browse supported print files in a Windows 
 3. Select files, then right-click for **Add to library**, **Show in Explorer**, or **Delete** (sends the file to the Recycle Bin). With the file list focused, **Delete** on the keyboard does the same. **Add to library** opens a dialog where you pick the destination folder in the library tree, set optional creator and tags, and import. The folder list in that dialog scrolls back to the top when you change folders. After a successful import the app opens the destination folder and selects the new files.
 4. Click **Refresh** in the toolbar to rescan the Downloads folder.
 
-The library search box, file-type filter, tag filter, creator filter, and sort menu do not apply while Downloads is open. If the walk hits size limits (deep folders or very large trees), a banner says the list is truncated.
+The library search box, file-type filter, tag filter, print filter, creator filter, and sort menu do not apply while Downloads is open. If the walk hits size limits (deep folders or very large trees), a banner says the list is truncated.
 
 **File > Set Downloads folder…** changes the saved path. The path is stored in settings and shared across windows.
 

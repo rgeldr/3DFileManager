@@ -8,7 +8,7 @@ These commands are on the **File** menu.
 
 ## Backup and restore
 
-**Backup library...** writes a backup into an empty folder outside the library. The backup contains the library files, `library.db`, `settings.json`, and a `manifest.json`. Thumbnail cache, `debug.log`, and import temp files are left out.
+**Backup library...** writes a backup into an empty folder outside the library. The backup contains the library files, `library.db`, `settings.json`, `printers.json` (non-secret printer fields), and a `manifest.json`. Thumbnail cache, `debug.log`, import temp files, and Windows Credential Manager secrets are left out. After restore on another PC, re-enter each printer access code or API key in **View → Printers…**.
 
 **Import backup...** asks for the backup folder, then for an empty folder where the restored files should live. On the first-launch screen, a folder you already chose is used as that destination. The restore copies the library files, replaces the catalog, and clears thumbnail status so thumbnails can be generated again.
 

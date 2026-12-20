@@ -33,7 +33,7 @@ Restart or reload MCP in Cursor if it does not connect immediately.
 
 ## Security
 
-- **Local only:** the server binds **127.0.0.1**, not your LAN.
+- **Local only:** the server binds **127.0.0.1**, not your LAN. Requests must use a loopback `Host` header (`127.0.0.1` or `localhost`).
 - **No password** on loopback.
 - **Experimental:** any process on your machine that can reach the URL can read and change catalog metadata (tags, creator, notes, print status, print log rows).
 
@@ -54,7 +54,7 @@ Prefer short, consistent tag names—the app deduplicates tags case-insensitivel
 | Tool | Use |
 | --- | --- |
 | `search_files` | List files; `untagged_only: true` for auto-tag queues; `print_filter` for status (`want`, `queued`, …), `ever-printed`, or `never-printed` |
-| `get_file` | Metadata and optional thumbnail (base64) |
+| `get_file` | Metadata and optional thumbnail as a PNG data URL (`thumbnail_data_url`) |
 | `list_tags` | Existing tags and file counts |
 | `add_file_tags` | Merge tags onto one or more files |
 | `set_file_tags` | Replace all tags on one file |
@@ -72,4 +72,4 @@ Prefer short, consistent tag names—the app deduplicates tags case-insensitivel
 | Empty search results | Library folder set; try without filters; confirm files are in the catalog |
 | Tags do not appear in the UI | Another window may need a moment to refresh; confirm the tool call succeeded |
 
-See also [Print lifecycle](Print-Lifecycle) for status and queue features exposed through MCP.
+See also [Print lifecycle](https://github.com/rgeldr/3DFileManager/wiki/Print-Lifecycle) for status and queue features exposed through MCP.

@@ -12,7 +12,7 @@ Each **catalog file** has one pipeline status:
 | **Want** | `want` | You intend to print it |
 | **Queued** | `queued` | Ready for the printer or slicer queue |
 | **Printing** | `printing` | Actively printing |
-| **Printed** | `printed` | Last outcome succeeded; badge may show **Printed ×N** when you have multiple successful logs |
+| **Printed** | `printed` | Last outcome succeeded; badge shows **Printed ×N** when the successful-print count is greater than zero |
 | **Failed** | `failed` | Last outcome failed |
 
 The usual forward path is **Want → Queued → Printing → Printed** or **Failed**. You can set status from the inspector, context menu, Kanban board, or MCP `set_print_status`.
@@ -49,7 +49,7 @@ Status colors follow the app theme (dark and light).
 
 ## MCP
 
-On the same MCP URL as [MCP Server](MCP-Server), use `set_print_status`, `log_print_event`, `list_print_events`, and `search_files` with `print_filter`.
+On the same MCP URL as [MCP Server](https://github.com/rgeldr/3DFileManager/wiki/MCP-Server), use `set_print_status`, `log_print_event`, `list_print_events`, and `search_files` with `print_filter`.
 
 ## Troubleshooting
 

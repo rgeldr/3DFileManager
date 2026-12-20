@@ -75,7 +75,7 @@ If the PC is not trusted, Moonraker expects `X-Api-Key` on HTTP and during WebSo
 5. **Access code or API key** — Moonraker API key if you use key auth; leave blank if your PC is in `trusted_clients`.
 6. **Test connection**.
 
-**Test connection** calls Moonraker `GET /server/info` and `GET /printer/info` (with `X-Api-Key` when a key is saved). Live WebSocket status starts after the printer is enabled.
+**Test connection** calls Moonraker `GET /server/info` and `GET /printer/info` (with `X-Api-Key` when a key is saved). Live WebSocket status starts after the printer profile is saved.
 
 ### Troubleshooting (Moonraker)
 

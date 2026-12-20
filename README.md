@@ -11,7 +11,7 @@ How to use the app is on the [wiki](https://github.com/rgeldr/3DFileManager/wiki
 - **Downloads** in the sidebar lists supported files under a folder you set with **File > Set Downloads folder…**. Right-click for **Add to library** (folder tree picker with scroll reset when you change folders; optional creator and tags), **Show in Explorer**, or **Delete** (Recycle Bin). With the Downloads list focused, **Delete** on the keyboard sends the selection to the Recycle Bin too.
 - **File > New window** (`Ctrl+N`) opens another library window in the same process. Starting the app again while it is running opens a new window instead of a second process. Windows share one catalog; each window keeps its own browse location, selection, and search until a change elsewhere refreshes it.
 - Import files, folders, and zip, rar, and 7z archives by dropping them on the window or from the File menu. Same-volume files are hard-linked; otherwise they are copied. Duplicates are detected by hash.
-- Sort name, creator, notes, and tags on each file. Search matches those fields plus the original file name, and (in **Entire library** or at the library root) **folders by name** above matching files—double-click a folder hit to open it and clear the query. Folder hits hide while a tag, file-type, creator, or **Print** filter is active. Filter by file type, tag (any or all), creator, and print status. Search the current folder or the whole library.
+- Sort name, creator, notes, and tags on each file. Search matches those fields plus the original file name. Matching **folders by name** appear above matching files: **Entire library** and the library root search every folder; **Current folder** searches the open folder’s subtree. Double-click a folder hit to open it and clear the query. Folder hits hide while a tag, file-type, creator, or **Print** filter is active. Filter by file type, tag (any or all), creator, and print status. Search the current folder or the whole library.
 - Views: Medium, Large, Extra large, List, and Details. Sort by name, size, date modified, date added, or creator. Dark and light themes.
 - Resizable folder tree, details pane, and preview. The details pane can be pinned shut. Widths, preview height, view, theme, pin, and search scope are restored next launch.
 - Mesh preview for stl, obj, and 3mf up to 150 MB. Thumbnails for images, meshes, and several slicer formats. Drag a file out to Explorer or a slicer. Open, Open in…, and Show in Explorer use the file’s catalog entry. Open in… starts a program you add under View > External programs.
@@ -49,7 +49,7 @@ The sections below summarize what shipped on `main` so you can configure everyth
 }
 ```
 
-5. Keep the app running while Cursor uses MCP. The server binds **127.0.0.1** only—no password; any local process can change catalog metadata when MCP is on.
+5. Keep the app running while Cursor uses MCP. The server binds **127.0.0.1** only and accepts loopback `Host` values (`127.0.0.1` or `localhost`). There is no password; any local process can change catalog metadata when MCP is on.
 
 **Tools:** `search_files` (`untagged_only`, `print_filter`), `get_file` (optional thumbnail), `list_tags`, `add_file_tags`, `set_file_tags`, `update_file_meta`, `get_library_stats`, `set_print_status`, `log_print_event`, `list_print_events`. Typical tagging: search untagged files, inspect with thumbnails when needed, merge tags, let the UI refresh. Details: [MCP Server wiki](https://github.com/rgeldr/3DFileManager/wiki/MCP-Server).
 
@@ -59,7 +59,7 @@ The sections below summarize what shipped on `main` so you can configure everyth
 | --- | --- |
 | **Unprinted** | Default; badge hidden until you move the file into the pipeline or log a print |
 | **Want** / **Queued** / **Printing** | Pipeline stages |
-| **Printed** / **Failed** | Last outcome; **Printed ×N** when multiple successful logs exist |
+| **Printed** / **Failed** | Last outcome; a **Printed** badge shows **Printed ×N** when the successful-print count is greater than zero |
 
 Manage status from the inspector **Print status** dropdown, **Set print status…** on the context menu, toolbar **Print** filter, and MCP. **Log print…** records outcome (**Printed**, **Failed**, or **Cancelled**), quantity, time, and optional material, printer, notes, and duration (seconds). **Cancelled** during **Printing** returns the file to **Queued**.
 

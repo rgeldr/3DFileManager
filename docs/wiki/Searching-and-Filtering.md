@@ -4,7 +4,7 @@ The toolbar narrows the file list in the library. File counts in the **File Type
 
 ## Search
 
-Type in **Search**. Each word matches the start of a word in the sort name, original file name, creator, notes, or tags. Matching **folders** (by folder name) are listed above matching files. Double-click a folder result to open it; the search clears so you see that folder's contents. While a tag, creator, or file-type filter is active, folder rows stay hidden and only files are listed. Press Escape while the search box is focused to clear the text.
+Type in **Search**. Each word matches the start of a word in the sort name, original file name, creator, notes, or tags. Matching **folders** (by folder name) are listed above matching files. **Entire library** and the library root search every folder; **Current folder** searches the open folder’s subtree. Double-click a folder result to open it; the search clears so you see that folder's contents. While a tag, creator, file-type, or **Print** filter is active, folder rows stay hidden and only files are listed. Press Escape while the search box is focused to clear the text.
 
 **Current folder** limits the list to the folder open in the tree. **Entire library** searches every folder. The choice is saved.
 
@@ -28,7 +28,7 @@ Open **Print** and pick a pipeline status or history scope:
 - Status values: **Unprinted**, **Want**, **Queued**, **Printing**, **Printed**, **Failed**
 - **Ever printed** and **Never printed** match files with or without any successful **Printed** log row
 
-**All prints** clears the print filter inside this menu. Pipeline details and the Kanban board are in [Print lifecycle](Print-Lifecycle).
+**All prints** clears the print filter inside this menu. Pipeline details and the Kanban board are in [Print lifecycle](https://github.com/rgeldr/3DFileManager/wiki/Print-Lifecycle).
 
 ## Creator and sort
 
@@ -40,6 +40,6 @@ Open **Print** and pick a pipeline status or history scope:
 
 **Clear** next to the search box is enabled while search, file types, tags, creator, or print status is set. It clears all five. It does not change the folder, the sort, or Current folder / Entire library.
 
-When file types or tags hide every file, the empty grid also shows **Clear filters**. That button clears the file type and tag selections and leaves search, creator, sort, and scope as they are. Search or creator alone can also produce “No files match the current filters”; in that case the empty-grid button is hidden and the toolbar **Clear** is the control that resets them.
+When file types, tags, or a print filter hide every file, the empty grid also shows **Clear filters**. That button clears the file type, tag, and print selections and leaves search, creator, sort, and scope as they are. Search or creator alone can also produce “No files match the current filters”; in that case the empty-grid button is hidden and the toolbar **Clear** is the control that resets them.
 
 An empty folder with no filters shows “This folder is empty. Drop files here to import them.”
