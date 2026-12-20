@@ -1,4 +1,6 @@
+#[cfg(test)]
 use std::collections::HashMap;
+#[cfg(test)]
 use std::sync::{Arc, Mutex};
 
 pub const PRINTER_SECRET_SERVICE: &str = "3D File Library";
