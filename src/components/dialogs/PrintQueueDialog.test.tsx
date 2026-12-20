@@ -17,8 +17,8 @@ const BOARD = {
   want: [{ id: 1, sortName: "hook", printStatus: "want", printCount: 0 }],
   queued: [{ id: 2, sortName: "clip", printStatus: "queued", printCount: 0 }],
   printing: [{ id: 3, sortName: "bracket", printStatus: "printing", printCount: 0 }],
-  printed: [],
-  failed: [],
+  printed: [{ id: 4, sortName: "base", printStatus: "printed", printCount: 1 }],
+  failed: [{ id: 5, sortName: "gear", printStatus: "failed", printCount: 0 }],
 };
 
 beforeEach(() => {
@@ -127,6 +127,32 @@ describe("PrintQueueDialog", () => {
     expect(setPrintStatus).not.toHaveBeenCalled();
     fireEvent.click(button);
     await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "printing"));
+  });
+
+  it("shows a Remove button on every Kanban card in each column", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    expect(await screen.findByText("hook")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove hook from board" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove clip from board" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove bracket from board" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove base from board" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove gear from board" })).toBeTruthy();
+  });
+
+  it("removes a card from the board via unprinted without starting a pointer drag", async () => {
+    const { model, refreshLists } = app();
+    render(<PrintQueueDialog app={model} />);
+    const remove = await screen.findByRole("button", { name: "Remove hook from board" });
+    fireEvent.pointerDown(remove, { button: 0, pointerId: 13, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 13, clientX: 80, clientY: 80, buttons: 1 });
+    fireEvent.pointerUp(window, { pointerId: 13, clientX: 80, clientY: 80 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+    getPrintQueueBoard.mockClear();
+    fireEvent.click(remove);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "unprinted"));
+    await waitFor(() => expect(getPrintQueueBoard).toHaveBeenCalled());
+    expect(refreshLists).toHaveBeenCalled();
   });
 
   it("cancels pointer drag on pointercancel and Escape without moving the card", async () => {
