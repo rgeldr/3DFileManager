@@ -325,7 +325,7 @@ mod tests {
         cancel.store(true, Ordering::SeqCst);
         let _ = handle.await;
         let rows = seen.lock().unwrap().clone();
-        let paused = rows.iter().find(|row| row.machine_state == crate::printers::MachineState::Paused);
+        let paused = rows.iter().find(|row| row.machine_state == crate::printers::snapshot::MachineState::Paused);
         assert!(paused.is_some(), "{rows:?}");
         assert_eq!(paused.unwrap().job_name.as_deref(), Some("benchy.gcode"));
     }
