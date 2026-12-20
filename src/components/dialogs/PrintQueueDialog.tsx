@@ -49,7 +49,6 @@ export function PrintQueueDialog({ app }: { app: LibraryModel }) {
   const [board, setBoard] = useState<PrintQueueBoard>(EMPTY_BOARD);
   const [dragUi, setDragUi] = useState<DragUi>(IDLE_DRAG_UI);
   const cardDragRef = useRef<CardDragSession | null>(null);
-  const moveCardRef = useRef<(fileId: number, status: string) => Promise<void>>(async () => undefined);
 
   const reload = async () => {
     const next = await api.getPrintQueueBoard();
@@ -65,6 +64,7 @@ export function PrintQueueDialog({ app }: { app: LibraryModel }) {
       setError(String(err));
     }
   };
+  const moveCardRef = useRef(moveCard);
   moveCardRef.current = moveCard;
 
   useEffect(() => {
@@ -152,6 +152,7 @@ export function PrintQueueDialog({ app }: { app: LibraryModel }) {
   const onCardPointerDown = (card: PrintQueueCard) => (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     if (isPrintQueueInteractivePointerTarget(event.target)) return;
+    event.preventDefault();
     cardDragRef.current = {
       cardId: card.id,
       fromStatus: card.printStatus,
@@ -223,6 +224,8 @@ function QueueCard({
   return (
     <div
       className={`print-queue-card${isDragging ? " is-dragging" : ""}`}
+      draggable={false}
+      onDragStart={(event) => event.preventDefault()}
       onPointerDown={onPointerDown}
     >
       <span>{card.sortName}</span>

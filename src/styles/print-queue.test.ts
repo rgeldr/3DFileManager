@@ -21,5 +21,8 @@ describe("print queue styles", () => {
     expect(queueCss).toContain(".print-queue-column.is-drop-target");
     expect(queueCss).toContain("var(--color-accent)");
     expect(queueCss).toContain(".print-queue-drag-ghost");
+    expect(queueCss).toMatch(/\.print-queue-card\s*\{[^}]*user-select:\s*none/s);
+    expect(queueCss).toContain("cursor: grab");
+    expect(queueCss).toContain("cursor: grabbing");
   });
 });

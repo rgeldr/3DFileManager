@@ -48,6 +48,8 @@
   color: var(--color-text);
   cursor: grab;
   touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .print-queue-board.is-pointer-dragging .print-queue-card {

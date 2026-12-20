@@ -20,6 +20,7 @@ describe("printQueuePointerDrag", () => {
     document.body.append(card);
     expect(isPrintQueueInteractivePointerTarget(button)).toBe(true);
     expect(isPrintQueueInteractivePointerTarget(card)).toBe(false);
+    expect(isPrintQueueInteractivePointerTarget(null)).toBe(false);
     card.remove();
   });
 
@@ -31,6 +32,8 @@ describe("printQueuePointerDrag", () => {
     document.body.append(column);
     const status = queueColumnStatusAtPoint(1, 1, () => inner);
     expect(status).toBe("printing");
+    expect(queueColumnStatusAtPoint(1, 1, () => null)).toBeNull();
+    expect(queueColumnStatusAtPoint(1, 1, () => document.body)).toBeNull();
     column.remove();
   });
 });
