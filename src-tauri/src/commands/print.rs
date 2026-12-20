@@ -33,6 +33,10 @@ pub(crate) fn delete_print_event_work(db: &AppDb, event_id: i64) -> Result<(), S
     db.delete_print_event(event_id)
 }
 
+pub(crate) fn get_print_queue_board_work(db: &AppDb) -> Result<db::PrintQueueBoard, String> {
+    db.get_print_queue_board()
+}
+
 #[tauri::command]
 async fn set_print_status(app: AppHandle, window: WebviewWindow, file_id: i64, status: String) -> Result<(), String> {
     let source = window.label().to_string();
@@ -78,6 +82,16 @@ async fn log_print_event(
     .await?;
     emit_library_changed(&app, LibraryChangeKind::Files, &source);
     Ok(id)
+}
+
+#[tauri::command]
+async fn get_print_queue_board(app: AppHandle) -> Result<db::PrintQueueBoard, String> {
+    let db = app.state::<AppState>().db.clone();
+    off_ui("get_print_queue_board", move || {
+        let db = db.lock().map_err(|e| e.to_string())?;
+        get_print_queue_board_work(&db)
+    })
+    .await
 }
 
 #[tauri::command]

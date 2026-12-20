@@ -17,6 +17,7 @@ import {
   PrintLogDialog,
   PrintStatusDialog,
   PrintersDialog,
+  PrintQueueDialog,
   TagColorDialog,
   CreatorDialog,
   DeleteFolderDialog,
@@ -702,6 +703,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <PrintLogDialog app={app} />
       <PrintStatusDialog app={app} />
       <PrintersDialog app={app} />
+      <PrintQueueDialog app={app} />
       <DragFailureDialog app={app} />
       <NamePromptDialog app={app} />
       <DeleteFolderDialog app={app} />

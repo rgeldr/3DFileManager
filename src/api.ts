@@ -9,6 +9,7 @@ import type {
   TagCount,
   TypeCount,
   PrintEventRow,
+  PrintQueueBoard,
   ImportSummary,
   PreparedDrag,
   ProgramSuggestion,
@@ -189,4 +190,5 @@ export const api = {
   testPrinterConnection: (printerId: string) =>
     invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
   printerSnapshots: () => invoke<import("./types").PrinterSnapshot[]>("printer_snapshots"),
+  getPrintQueueBoard: () => invoke<PrintQueueBoard>("get_print_queue_board"),
 };

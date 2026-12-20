@@ -184,6 +184,7 @@ vi.mock("./components/dialogs", () => ({
   PrintLogDialog: () => null,
   PrintStatusDialog: () => null,
   PrintersDialog: () => null,
+  PrintQueueDialog: () => null,
   TagColorDialog: () => null,
   CreatorDialog: () => null,
   DeleteFolderDialog: () => null,

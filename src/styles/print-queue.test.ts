@@ -1,0 +1,22 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const dir = dirname(fileURLToPath(import.meta.url));
+const indexCss = readFileSync(join(dir, "index.css"), "utf8");
+const queueCss = readFileSync(join(dir, "print-queue.css"), "utf8");
+const tokens = readFileSync(join(dir, "tokens.css"), "utf8");
+
+describe("print queue styles", () => {
+  it("imports token-based queue columns for dark and light themes", () => {
+    expect(indexCss).toContain('@import "./print-queue.css"');
+    expect(queueCss).toContain(".print-queue-board");
+    expect(queueCss).toContain("var(--print-queue-column-bg)");
+    expect(tokens).toContain("--print-queue-column-bg");
+    expect(tokens).toContain("--print-queue-card-bg");
+    expect(tokens).toContain(':root[data-theme="dark"]');
+    expect(tokens).toContain(':root[data-theme="light"]');
+    expect(queueCss).toContain("var(--print-queue-card-bg)");
+  });
+});
