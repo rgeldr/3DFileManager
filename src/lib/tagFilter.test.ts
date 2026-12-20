@@ -322,6 +322,33 @@ describe("gridFolderRows", () => {
     ).toEqual(["Alpha Mods", "Beta Mods", "Zulu Mods"]);
   });
 
+  it("hides folder rows when a print filter is active", () => {
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+        printFilter: "want",
+      }),
+    ).toEqual([]);
+    expect(
+      gridFolderRows({
+        folders,
+        browse: { type: "root" },
+        query: "MTG",
+        creator: "",
+        selectedTagCount: 0,
+        selectedTypeCount: 0,
+        scope: "library",
+        printFilter: "want",
+      }),
+    ).toEqual([]);
+  });
+
   it("hides folder hits when tag or type filters are active", () => {
     expect(
       gridFolderRows({
@@ -456,6 +483,7 @@ describe("libraryRefreshKey", () => {
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, browse: { type: "folder", id: 5 } }));
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, query: "lion" }));
     expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, scope: "folder" }));
+    expect(libraryRefreshKey(base)).not.toBe(libraryRefreshKey({ ...base, printFilter: "want" }));
   });
 });
 

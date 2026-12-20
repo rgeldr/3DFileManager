@@ -1,0 +1,56 @@
+.print-status-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--print-badge-border);
+  background: var(--print-badge-bg);
+  color: var(--print-badge-fg);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.print-status-want { --print-badge-bg: var(--print-want-bg); --print-badge-fg: var(--print-want-fg); --print-badge-border: var(--print-want-border); }
+.print-status-queued { --print-badge-bg: var(--print-queued-bg); --print-badge-fg: var(--print-queued-fg); --print-badge-border: var(--print-queued-border); }
+.print-status-printing { --print-badge-bg: var(--print-printing-bg); --print-badge-fg: var(--print-printing-fg); --print-badge-border: var(--print-printing-border); }
+.print-status-printed { --print-badge-bg: var(--print-printed-bg); --print-badge-fg: var(--print-printed-fg); --print-badge-border: var(--print-printed-border); }
+.print-status-failed { --print-badge-bg: var(--print-failed-bg); --print-badge-fg: var(--print-failed-fg); --print-badge-border: var(--print-failed-border); }
+.print-status-unprinted { --print-badge-bg: var(--print-unprinted-bg); --print-badge-fg: var(--print-unprinted-fg); --print-badge-border: var(--print-unprinted-border); }
+
+.print-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.print-history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-text);
+}
+
+.print-log-dialog,
+.print-status-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--color-bg-sidebar);
+  color: var(--color-text);
+}
+
+.print-log-dialog label,
+.print-status-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tile .print-status-badge,
+.file-row .print-status-badge {
+  margin-left: var(--space-1);
+}

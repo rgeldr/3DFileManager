@@ -6,6 +6,7 @@ import { FileGrid } from "./components/FileGrid";
 import { LibrarySearch, SearchScope } from "./components/LibrarySearch";
 import { TagFilter } from "./components/TagFilter";
 import { TypeFilter } from "./components/TypeFilter";
+import { PrintStatusFilter } from "./components/PrintStatusFilter";
 import { MenuBar } from "./components/MenuBar";
 import { Sidebar } from "./components/Sidebar";
 import { Inspector } from "./components/Inspector";
@@ -13,6 +14,8 @@ import {
   AboutDialog,
   ExternalProgramsDialog,
   McpServerDialog,
+  PrintLogDialog,
+  PrintStatusDialog,
   PrintersDialog,
   TagColorDialog,
   CreatorDialog,
@@ -81,6 +84,9 @@ export function AppShell({ app }: { app: LibraryModel }) {
     setSelectedTagIds,
     selectedTypeIds,
     setSelectedTypeIds,
+    printFilter,
+    setPrintFilter,
+    setPrintLogTarget,
     typeCounts,
     tagMatch,
     setTagMatch,
@@ -167,6 +173,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
     creator,
     selectedTagCount: selectedTagIds.length,
     selectedTypeCount: selectedTypeIds.length,
+    printFilter,
     scope: settings?.searchScope ?? "library",
   });
   const creatorSelectOptionsList = creatorSelectOptions(creatorOptions, creator);
@@ -378,6 +385,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
               creator={creator}
               selectedTagIds={selectedTagIds}
               selectedTypeIds={selectedTypeIds}
+              printFilter={printFilter}
               tags={tagCounts}
               types={typeCounts}
               onQuery={setQuery}
@@ -386,6 +394,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
                 setCreator("");
                 setSelectedTypeIds([]);
                 setSelectedTagIds([]);
+                setPrintFilter("all");
               }}
               onSelectedTagIds={setSelectedTagIds}
               onSelectedTypeIds={setSelectedTypeIds}
@@ -405,6 +414,7 @@ export function AppShell({ app }: { app: LibraryModel }) {
                 onSelectedIds={setSelectedTagIds}
                 onMatch={setTagMatch}
               />
+              <PrintStatusFilter value={printFilter} onChange={setPrintFilter} />
             </div>
             <div className="toolbar-row toolbar-creator-row">
               <div className="toolbar-creator">
@@ -493,16 +503,18 @@ export function AppShell({ app }: { app: LibraryModel }) {
               emptyMessage={gridEmptyMessage({
                 selectedTagCount: selectedTagIds.length,
                 selectedTypeCount: selectedTypeIds.length,
+                printFilter,
                 creator,
                 query,
               })}
               view={settings.gridSize}
               sort={sort}
               onClearFilters={
-                selectedTypeIds.length > 0 || selectedTagIds.length > 0
+                selectedTypeIds.length > 0 || selectedTagIds.length > 0 || printFilter !== "all"
                   ? () => {
                       setSelectedTypeIds([]);
                       setSelectedTagIds([]);
+                      setPrintFilter("all");
                     }
                   : undefined
               }
@@ -590,6 +602,11 @@ export function AppShell({ app }: { app: LibraryModel }) {
               setSettings((current) => (current ? { ...current, inspectorPinned: next } : current));
               void api.setInspectorPinned(next).catch((err) => setError(String(err)));
             }}
+            onLogPrint={(file) => setPrintLogTarget({ fileIds: [file.id], name: file.sortName })}
+            onPrintChanged={() => {
+              void refreshLists().catch((err) => setError(String(err)));
+            }}
+            onError={setError}
             onSave={(file, nextTags) => {
               const moving = file.folderId !== selectedFile?.folderId;
               void runDiskOp({
@@ -682,6 +699,8 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <TagColorDialog app={app} />
       <ExternalProgramsDialog app={app} />
       <McpServerDialog app={app} />
+      <PrintLogDialog app={app} />
+      <PrintStatusDialog app={app} />
       <PrintersDialog app={app} />
       <DragFailureDialog app={app} />
       <NamePromptDialog app={app} />

@@ -45,6 +45,7 @@ export function LibrarySearch({
   creator,
   selectedTagIds,
   selectedTypeIds,
+  printFilter = "all",
   tags,
   types,
   onQuery,
@@ -57,6 +58,7 @@ export function LibrarySearch({
   creator: string;
   selectedTagIds: number[];
   selectedTypeIds: string[];
+  printFilter?: string;
   tags: TagCount[];
   types: TypeCount[];
   onQuery: (query: string) => void;
@@ -65,7 +67,7 @@ export function LibrarySearch({
   onSelectedTypeIds: (ids: string[]) => void;
   disabled?: boolean;
 }) {
-  const active = filtersActive({ query, creator, selectedTypeIds, selectedTagIds });
+  const active = filtersActive({ query, creator, selectedTypeIds, selectedTagIds, printFilter });
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Escape" || query === "") return;
     event.preventDefault();

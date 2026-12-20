@@ -154,6 +154,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
     creator: "",
     selectedTagIds: [] as number[],
     selectedTypeIds: [] as string[],
+    printFilter: "all",
     tagMatch: "any" as const,
     sort: { field: "name" as const, direction: "asc" as const },
     setPreviewIconsEnabled,

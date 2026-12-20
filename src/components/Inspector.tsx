@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { usePreviewSplitter } from "../hooks/usePreviewSplitter";
-import type { FileRow, FolderRow, TagCount } from "../types";
+import type { FileRow, FolderRow, PrintEventRow, TagCount } from "../types";
+import { PRINT_STATUSES, printStatusLabel } from "../lib/printStatus";
 import { appendCommaTags, commaTagOptions, tagFieldKey } from "../lib/commaTags";
 import { displayTagColor } from "../lib/tagColor";
 import { TagChip } from "./TagChip";
@@ -44,6 +45,9 @@ export function Inspector({
   tagCounts = [],
   onSave,
   onDelete,
+  onLogPrint,
+  onPrintChanged,
+  onError,
   previewHeight,
   onPreviewHeight,
   pinned,
@@ -56,6 +60,9 @@ export function Inspector({
   tagCounts?: TagCount[];
   onSave: (file: FileRow, tags: string[]) => void;
   onDelete: (id: number) => void;
+  onLogPrint?: (file: FileRow) => void;
+  onPrintChanged?: () => void;
+  onError?: (message: string) => void;
   previewHeight: number;
   onPreviewHeight: (height: number) => void;
   pinned: boolean;
@@ -67,18 +74,48 @@ export function Inspector({
   const [folderId, setFolderId] = useState<string>("root");
   const [tagText, setTagText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
+  const [printEvents, setPrintEvents] = useState<PrintEventRow[]>([]);
   const split = usePreviewSplitter(previewHeight, onPreviewHeight);
   const previewStyle = { "--preview-height": `${split.displayed}px` } as CSSProperties;
 
+  const fileId = file?.id ?? null;
+  const fileSortName = file?.sortName ?? "";
+  const fileCreator = file?.creator ?? "";
+  const fileNotes = file?.notes ?? "";
+  const fileFolderId = file?.folderId ?? null;
+  const fileTagsKey = file?.tags.join("\0") ?? "";
+  const filePrintStatus = file?.printStatus ?? "";
+  const filePrintCount = file?.printCount ?? 0;
+  const fileLastPrintedAt = file?.lastPrintedAt ?? null;
+
   useEffect(() => {
-    if (!file) return;
-    setSortName(file.sortName);
-    setCreator(file.creator);
-    setNotes(file.notes);
-    setFolderId(file.folderId == null ? "root" : String(file.folderId));
-    setTags(file.tags);
+    if (fileId == null) return;
+    setSortName(fileSortName);
+    setCreator(fileCreator);
+    setNotes(fileNotes);
+    setFolderId(fileFolderId == null ? "root" : String(fileFolderId));
+    setTags(fileTagsKey === "" ? [] : fileTagsKey.split("\0"));
     setTagText("");
-  }, [file]);
+  }, [fileId, fileSortName, fileCreator, fileNotes, fileFolderId, fileTagsKey]);
+
+  useEffect(() => {
+    if (fileId == null) {
+      setPrintEvents([]);
+      return;
+    }
+    let cancelled = false;
+    void api.listPrintEvents(fileId).then((rows) => {
+      if (!cancelled) setPrintEvents(rows);
+    }).catch((err: unknown) => {
+      if (!cancelled) {
+        setPrintEvents([]);
+        onError?.(String(err));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fileId, filePrintStatus, filePrintCount, fileLastPrintedAt, onError]);
 
   const pinButton = (
     <button
@@ -212,6 +249,54 @@ export function Inspector({
           Notes
           <textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
+        <label>
+          Print status
+          <select
+            aria-label="Print status"
+            value={file.printStatus}
+            onChange={(event) => {
+              const status = event.target.value;
+              void api.setPrintStatus(file.id, status).then(() => onPrintChanged?.()).catch((err: unknown) => onError?.(String(err)));
+            }}
+          >
+            {PRINT_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {printStatusLabel(status)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="print-history">
+          <div className="row">
+            <strong>Print history</strong>
+            <button type="button" onClick={() => onLogPrint?.(file)}>
+              Log print
+            </button>
+          </div>
+          {printEvents.length === 0 ? <p className="muted">No print history yet.</p> : null}
+          {printEvents.map((event) => (
+            <div key={event.id} className="print-history-row">
+              <span>
+                {event.outcome} ×{event.quantity}
+                {event.material ? ` · ${event.material}` : ""}
+                {event.printer ? ` · ${event.printer}` : ""}
+                {event.durationSecs != null ? ` · ${event.durationSecs}s` : ""}
+              </span>
+              <button
+                type="button"
+                aria-label="Delete print event"
+                onClick={() => {
+                  void api.deletePrintEvent(event.id).then(() => {
+                    setPrintEvents((rows) => rows.filter((row) => row.id !== event.id));
+                    onPrintChanged?.();
+                  }).catch((err: unknown) => onError?.(String(err)));
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
         <p className="muted">File name: {file.originalName}</p>
         {file.sourceArchive ? <p className="muted">From archive: {file.sourceArchive}</p> : null}
         <div className="row">

@@ -6,6 +6,7 @@ import {
   type DetailsColumns,
 } from "../lib/detailsColumns";
 import type { FileRow, FolderRow, LibrarySort, SortField } from "../types";
+import { PrintStatusBadge } from "./PrintStatusBadge";
 
 export function fileDisplayName(file: FileRow) {
   return `${file.sortName}.${file.ext}`;
@@ -127,6 +128,8 @@ export function ListRow({
   dataFolderId,
   dropHighlight = false,
   dragging = false,
+  printStatus,
+  printCount,
   onClick,
   onDoubleClick,
   onContextMenu,
@@ -138,6 +141,8 @@ export function ListRow({
   dataFolderId?: number;
   dropHighlight?: boolean;
   dragging?: boolean;
+  printStatus?: string;
+  printCount?: number;
   onClick?: (event: React.MouseEvent) => void;
   onDoubleClick?: (event: React.MouseEvent) => void;
   onContextMenu?: (event: React.MouseEvent) => void;
@@ -158,6 +163,7 @@ export function ListRow({
     >
       {isFolder ? <FolderIcon size={16} /> : null}
       <span className="file-row-label">{label}</span>
+      {!isFolder && printStatus != null ? <PrintStatusBadge status={printStatus} count={printCount ?? 0} /> : null}
     </button>
   );
 }
@@ -187,7 +193,10 @@ export function DetailsRow({
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
     >
-      <span className="details-col-name file-row-label">{fileDisplayName(file)}</span>
+      <span className="details-col-name file-row-label">
+        {fileDisplayName(file)}
+        <PrintStatusBadge status={file.printStatus} count={file.printCount} />
+      </span>
       <span className="details-col-size">{formatBytes(file.sizeBytes)}</span>
       <span className="details-col-date">{formatFileDate(file.mtime)}</span>
       <span className="details-col-date">{formatFileDate(file.importedAt)}</span>

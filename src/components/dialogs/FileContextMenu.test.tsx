@@ -36,6 +36,8 @@ function app(selected: number[], fileId: number, programs: ExternalProgram[] = [
     setCreatorValue: vi.fn(),
     setFolderTagTarget: vi.fn(),
     setFolderTagInput: vi.fn(),
+    setPrintStatusTarget: vi.fn(),
+    setPrintLogTarget: vi.fn(),
     openRenameFile: vi.fn(),
     setExternalProgramsOpen: vi.fn(),
     setError: vi.fn(),
@@ -103,6 +105,8 @@ describe("File context menu", () => {
       "Duplicate",
       "Set Creator…",
       "Add tags…",
+      "Set print status…",
+      "Log print…",
     ]);
     expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Open containing folder" })).toBeNull();
@@ -302,5 +306,23 @@ describe("File context menu", () => {
     branch.getBoundingClientRect = () => box(120);
     fireEvent.mouseEnter(branch);
     expect(submenu.classList.contains("flip")).toBe(false);
+  });
+
+  it("opens print status and log dialogs for the current selection", () => {
+    const { model, calls } = app([1, 2], 1);
+    render(<FileContextMenu app={model} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set print status…" }));
+    expect(calls.setPrintStatusTarget).toHaveBeenCalledWith({
+      fileIds: [1, 2],
+      name: "2 selected files",
+    });
+    const again = app([1, 2], 1);
+    cleanup();
+    render(<FileContextMenu app={again.model} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Log print…" }));
+    expect(again.calls.setPrintLogTarget).toHaveBeenCalledWith({
+      fileIds: [1, 2],
+      name: "2 selected files",
+    });
   });
 });

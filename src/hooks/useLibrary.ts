@@ -48,6 +48,9 @@ export function useLibrary() {
   const [creator, setCreator] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [selectedTypeIds, setSelectedTypeIds] = useState<string[]>([]);
+  const [printFilter, setPrintFilter] = useState("all");
+  const [printLogTarget, setPrintLogTarget] = useState<{ fileIds: number[]; name: string } | null>(null);
+  const [printStatusTarget, setPrintStatusTarget] = useState<{ fileIds: number[]; name: string } | null>(null);
   const [typeCounts, setTypeCounts] = useState<TypeCount[]>(() => mergeTypeCounts([]));
   const [tagMatch, setTagMatch] = useState<TagMatchMode>("any");
   const [sort, setSort] = useState<LibrarySort>({ field: "name", direction: "asc" });
@@ -182,6 +185,7 @@ export function useLibrary() {
       tagMatch,
       sort: nextSort,
       scope: searchScope,
+      printFilter,
     });
     if (mode === "passive" && (listKeyRef.current === key || inflightRef.current?.key === key)) return;
     const pending = inflightRef.current;
@@ -193,6 +197,7 @@ export function useLibrary() {
       creator: nextCreator,
       selectedTagCount: selectedTagIds.length,
       selectedTypeCount: selectedTypeIds.length,
+      printFilter,
       scope: searchScope,
     });
     const scope = { folder: listed.folder, folderId: listed.folderId, query: nextQuery, creator: listed.creator };
@@ -213,10 +218,11 @@ export function useLibrary() {
           sort: nextSort.field,
           sortDirection: nextSort.direction,
           limit: searchLimit == null ? undefined : searchLimit + 1,
+          printFilter,
         }),
         api.listCreators(),
-        api.listTagCounts({ ...tagCountScope({ listed: scope, query: nextQuery, scope: searchScope }), exts }),
-        api.listTypeCounts({ ...scope, tagIds: selectedTagIds, tagMatch }),
+        api.listTagCounts({ ...tagCountScope({ listed: scope, query: nextQuery, scope: searchScope }), exts, printFilter }),
+        api.listTypeCounts({ ...scope, tagIds: selectedTagIds, tagMatch, printFilter }),
         scopedCreators ?? Promise.resolve(null),
       ]);
       if (gen !== refreshGen.current) return;
@@ -236,7 +242,7 @@ export function useLibrary() {
     } finally {
       if (inflightRef.current?.promise === promise) inflightRef.current = null;
     }
-  }, [browse, creator, query, selectedTagIds, selectedTypeIds, sort, tagMatch, settings?.searchScope]);
+  }, [browse, creator, query, selectedTagIds, selectedTypeIds, sort, tagMatch, printFilter, settings?.searchScope]);
 
   const refreshDownloads = useCallback(async (): Promise<ListDownloadsResult> => {
     const result = await api.listDownloads();
@@ -556,7 +562,7 @@ export function useLibrary() {
   }, []);
 
   const dialogOpen = Boolean(
-    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure,
+    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure || printLogTarget || printStatusTarget,
   );
   const dialogBlockRef = useRef(false);
   dialogBlockRef.current = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
@@ -606,7 +612,7 @@ export function useLibrary() {
   const model = {
     theme, setTheme, ready, setReady, settings, setSettings, folders, setFolders, files, setFiles, listTruncated,
     browse, setBrowse, query, setQuery, creator, setCreator, selectedTagIds, setSelectedTagIds,
-    selectedTypeIds, setSelectedTypeIds, typeCounts, setTypeCounts,
+    selectedTypeIds, setSelectedTypeIds, printFilter, setPrintFilter, printLogTarget, setPrintLogTarget, printStatusTarget, setPrintStatusTarget, typeCounts, setTypeCounts,
     tagMatch, setTagMatch, sort, setSort, creators, setCreators, creatorOptions, setCreatorOptions, tags, setTags, tagCounts,
     selected, setSelected, missingCount, setMissingCount,
     missingOpen, setMissingOpen, missingFiles, setMissingFiles, chosenRoot, setChosenRoot,
