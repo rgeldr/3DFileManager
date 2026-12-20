@@ -24,6 +24,10 @@ const BOARD = {
 beforeEach(() => {
   getPrintQueueBoard.mockResolvedValue(BOARD);
   setPrintStatus.mockResolvedValue(undefined);
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => null,
+  });
 });
 
 afterEach(() => {
@@ -46,14 +50,20 @@ function app(open = true, thumbNonce = 0) {
   return { model, setPrintQueueOpen, refreshLists, setError };
 }
 
-function dragTransfer() {
-  const store: Record<string, string> = {};
-  return {
-    setData: (type: string, value: string) => {
-      store[type] = value;
-    },
-    getData: (type: string) => store[type] ?? "",
-  };
+function dragCardTo(
+  cardLabel: string,
+  dropElement: Element,
+  pointerId = 1,
+) {
+  const card = screen.getByText(cardLabel).closest(".print-queue-card");
+  expect(card).toBeTruthy();
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => dropElement,
+  });
+  fireEvent.pointerDown(card!, { button: 0, pointerId, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(window, { pointerId, clientX: 20, clientY: 10, buttons: 1 });
+  fireEvent.pointerUp(window, { pointerId, clientX: 20, clientY: 10 });
 }
 
 describe("PrintQueueDialog", () => {
@@ -64,7 +74,7 @@ describe("PrintQueueDialog", () => {
     expect(getPrintQueueBoard).not.toHaveBeenCalled();
   });
 
-  it("starts a print from want and moves a dropped card", async () => {
+  it("starts a print from want and moves a card with pointer drag", async () => {
     const { model, refreshLists } = app();
     render(<PrintQueueDialog app={model} />);
     expect(await screen.findByText("hook")).toBeTruthy();
@@ -72,14 +82,179 @@ describe("PrintQueueDialog", () => {
     expect(screen.queryByRole("button", { name: "Start print bracket" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start print hook" }));
     await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "printing"));
-    const card = screen.getByText("clip").closest(".print-queue-card");
-    expect(card).toBeTruthy();
-    const column = screen.getByRole("group", { name: "Printing" });
-    const transfer = dragTransfer();
-    fireEvent.dragStart(card!, { dataTransfer: transfer });
-    fireEvent.drop(column, { dataTransfer: transfer });
+    const printingColumn = screen.getByRole("group", { name: "Printing" });
+    dragCardTo("clip", printingColumn);
     await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(2, "printing"));
     expect(refreshLists).toHaveBeenCalled();
+  });
+
+  it("calls setPrintStatus when pointer drag ends on a different column", async () => {
+    const { model, refreshLists } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    const failedColumn = screen.getByRole("group", { name: "Failed" });
+    dragCardTo("hook", failedColumn, 2);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "failed"));
+    expect(refreshLists).toHaveBeenCalled();
+  });
+
+  it("does not call setPrintStatus when dropping on the same column", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("clip");
+    setPrintStatus.mockClear();
+    const queuedColumn = screen.getByRole("group", { name: "Queued" });
+    dragCardTo("clip", queuedColumn, 3);
+    await waitFor(() => expect(setPrintStatus).not.toHaveBeenCalled());
+  });
+
+  it("does not call setPrintStatus when dropping outside queue columns", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    setPrintStatus.mockClear();
+    dragCardTo("hook", document.body, 4);
+    await waitFor(() => expect(setPrintStatus).not.toHaveBeenCalled());
+  });
+
+  it("starts print from the button without starting a pointer drag", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    const button = await screen.findByRole("button", { name: "Start print hook" });
+    fireEvent.pointerDown(button, { button: 0, pointerId: 5, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 5, clientX: 80, clientY: 80, buttons: 1 });
+    fireEvent.pointerUp(window, { pointerId: 5, clientX: 80, clientY: 80 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "printing"));
+  });
+
+  it("cancels pointer drag on pointercancel and Escape without moving the card", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    const card = screen.getByText("hook").closest(".print-queue-card")!;
+    const failedColumn = screen.getByRole("group", { name: "Failed" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => failedColumn,
+    });
+    fireEvent.pointerDown(card, { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 6, clientX: 20, clientY: 0, buttons: 1 });
+    setPrintStatus.mockClear();
+    fireEvent.pointerCancel(window, { pointerId: 6, clientX: 20, clientY: 0 });
+    fireEvent.pointerUp(window, { pointerId: 6, clientX: 20, clientY: 0 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(card, { button: 0, pointerId: 7, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 20, clientY: 0, buttons: 1 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 20, clientY: 0 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+  });
+
+  it("QueueCard is not HTML5-draggable and ignores non-primary presses and short moves", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    const card = screen.getByText("hook").closest(".print-queue-card")!;
+    expect(card.getAttribute("draggable")).toBe("false");
+    const dragStart = fireEvent.dragStart(card);
+    expect(dragStart).toBe(false);
+    const failedColumn = screen.getByRole("group", { name: "Failed" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => failedColumn,
+    });
+    setPrintStatus.mockClear();
+    fireEvent.pointerDown(card, { button: 2, pointerId: 8, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 8, clientX: 40, clientY: 0, buttons: 2 });
+    fireEvent.pointerUp(window, { pointerId: 8, clientX: 40, clientY: 0 });
+    fireEvent.pointerDown(card, { button: 0, pointerId: 9, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 2, clientY: 0, buttons: 1 });
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 2, clientY: 0 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+  });
+
+  it("highlights the hovered column and shows a drag ghost while moving", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    const card = screen.getByText("hook").closest(".print-queue-card")!;
+    const failedColumn = screen.getByRole("group", { name: "Failed" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => failedColumn,
+    });
+    fireEvent.pointerDown(card, { button: 0, pointerId: 10, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 10, clientX: 20, clientY: 0, buttons: 1 });
+    fireEvent.pointerMove(window, { pointerId: 10, clientX: 28, clientY: 4, buttons: 1 });
+    expect(failedColumn.className).toContain("is-drop-target");
+    expect(card.className).toContain("is-dragging");
+    expect(document.querySelector(".print-queue-drag-ghost")?.textContent).toBe("hook");
+    fireEvent.keyDown(window, { key: "Shift" });
+    fireEvent.pointerUp(window, { pointerId: 10, clientX: 20, clientY: 0 });
+    await waitFor(() => expect(setPrintStatus).toHaveBeenCalledWith(1, "failed"));
+  });
+
+  it("ignores stray pointer moves, mismatched pointers, and Escape when idle", async () => {
+    const { model } = app();
+    render(<PrintQueueDialog app={model} />);
+    await screen.findByText("hook");
+    const card = screen.getByText("hook").closest(".print-queue-card")!;
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => null,
+    });
+    fireEvent.pointerMove(window, { pointerId: 12, clientX: 40, clientY: 0, buttons: 1 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerDown(card, { button: 0, pointerId: 12, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 99, clientX: 40, clientY: 0, buttons: 1 });
+    expect(document.querySelector(".print-queue-drag-ghost")).toBeNull();
+    fireEvent.pointerUp(window, { pointerId: 12, clientX: 0, clientY: 0 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
+  });
+
+  it("ignores a board load that finishes after the dialog closes", async () => {
+    let resolveBoard: (value: typeof BOARD) => void = () => undefined;
+    getPrintQueueBoard.mockReturnValue(new Promise((resolve) => {
+      resolveBoard = resolve;
+    }));
+    const first = app();
+    const view = render(<PrintQueueDialog app={first.model} />);
+    view.rerender(<PrintQueueDialog app={{ ...first.model, printQueueOpen: false }} />);
+    resolveBoard(BOARD);
+    await waitFor(() => expect(screen.queryByText("hook")).toBeNull());
+
+    let rejectBoard: (reason: Error) => void = () => undefined;
+    const lateFailure = new Promise((_, reject) => {
+      rejectBoard = reject;
+    });
+    getPrintQueueBoard.mockReturnValue(lateFailure);
+    const second = app();
+    const failed = render(<PrintQueueDialog app={second.model} />);
+    failed.rerender(<PrintQueueDialog app={{ ...second.model, printQueueOpen: false }} />);
+    rejectBoard(new Error("late failure"));
+    await lateFailure.catch(() => undefined);
+    expect(second.setError).not.toHaveBeenCalled();
+  });
+
+  it("does not move a card after the dialog closes mid-drag", async () => {
+    const first = app();
+    const view = render(<PrintQueueDialog app={first.model} />);
+    await screen.findByText("hook");
+    const card = screen.getByText("hook").closest(".print-queue-card")!;
+    const failedColumn = screen.getByRole("group", { name: "Failed" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => failedColumn,
+    });
+    fireEvent.pointerDown(card, { button: 0, pointerId: 11, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 11, clientX: 20, clientY: 0, buttons: 1 });
+    view.rerender(<PrintQueueDialog app={{ ...first.model, printQueueOpen: false }} />);
+    setPrintStatus.mockClear();
+    fireEvent.pointerUp(window, { pointerId: 11, clientX: 20, clientY: 0 });
+    expect(setPrintStatus).not.toHaveBeenCalled();
   });
 
   it("reloads the board when the catalog refresh nonce changes", async () => {
