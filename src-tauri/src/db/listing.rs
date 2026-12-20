@@ -22,12 +22,13 @@ impl AppDb {
             limit: None,
             offset: 0,
             untagged_only: false,
+            print_filter: PrintFilter::All,
         })
     }
 
     fn fetch_file_seed(&self, sql_where: &str, param: &str) -> Result<Option<FileSeed>, String> {
         let sql = format!(
-            "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing
+            "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing, f.print_status, f.print_count, f.last_printed_at
              FROM files f WHERE f.missing = 0 AND {sql_where}"
         );
         let mut stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -49,6 +50,9 @@ impl AppDb {
                     mtime: r.get(12)?,
                     thumb_status: r.get(13)?,
                     missing: r.get::<_, i64>(14)? != 0,
+                    print_status: r.get(15)?,
+                    print_count: r.get(16)?,
+                    last_printed_at: r.get(17)?,
                 })
             })
             .optional()
@@ -57,7 +61,7 @@ impl AppDb {
     }
 
     fn fetch_file_seed_by_id(&self, id: i64) -> Result<Option<FileSeed>, String> {
-        let sql = "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing
+        let sql = "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing, f.print_status, f.print_count, f.last_printed_at
              FROM files f WHERE f.missing = 0 AND f.id = ?1";
         let mut stmt = self.conn.prepare(sql).map_err(|e| e.to_string())?;
         let seed = stmt
@@ -78,6 +82,9 @@ impl AppDb {
                     mtime: r.get(12)?,
                     thumb_status: r.get(13)?,
                     missing: r.get::<_, i64>(14)? != 0,
+                    print_status: r.get(15)?,
+                    print_count: r.get(16)?,
+                    last_printed_at: r.get(17)?,
                 })
             })
             .optional()
@@ -128,7 +135,7 @@ impl AppDb {
         let root = self.library_root().unwrap_or_default();
         let fts = fts_match(list.query);
         let mut sql = String::from(
-            "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing
+            "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing, f.print_status, f.print_count, f.last_printed_at
              FROM files f",
         );
         if fts.is_some() {
@@ -154,6 +161,7 @@ impl AppDb {
                 " AND NOT EXISTS (SELECT 1 FROM file_tags ft WHERE ft.file_id = f.id)",
             );
         }
+        push_print_filter(&mut sql, &mut param_values, &list.print_filter);
         if let Some(match_q) = &fts {
             sql.push_str(" AND files_fts MATCH ?");
             param_values.push(match_q.clone());
@@ -187,6 +195,9 @@ impl AppDb {
                     mtime: r.get(12)?,
                     thumb_status: r.get(13)?,
                     missing: r.get::<_, i64>(14)? != 0,
+                    print_status: r.get(15)?,
+                    print_count: r.get(16)?,
+                    last_printed_at: r.get(17)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -207,7 +218,7 @@ impl AppDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, original_name, sort_name, stored_relpath, ext, size_bytes, sha256, folder_id, creator, notes, source_archive, imported_at, mtime, thumb_status, missing FROM files WHERE missing = 1 ORDER BY sort_name COLLATE NOCASE",
+                "SELECT id, original_name, sort_name, stored_relpath, ext, size_bytes, sha256, folder_id, creator, notes, source_archive, imported_at, mtime, thumb_status, missing, print_status, print_count, last_printed_at FROM files WHERE missing = 1 ORDER BY sort_name COLLATE NOCASE",
             )
             .map_err(|e| e.to_string())?;
         let seeds = stmt
@@ -228,6 +239,9 @@ impl AppDb {
                     mtime: r.get(12)?,
                     thumb_status: r.get(13)?,
                     missing: r.get::<_, i64>(14)? != 0,
+                    print_status: r.get(15)?,
+                    print_count: r.get(16)?,
+                    last_printed_at: r.get(17)?,
                 })
             })
             .map_err(|e| e.to_string())?
@@ -278,6 +292,9 @@ impl AppDb {
             tags,
             absolute_path: absolute.to_string_lossy().to_string(),
             thumb_path,
+            print_status: seed.print_status,
+            print_count: seed.print_count,
+            last_printed_at: seed.last_printed_at,
         })
     }
 
@@ -366,6 +383,7 @@ impl AppDb {
         creator: &str,
         tag_ids: &[i64],
         tag_match: TagMatch,
+        print_filter: PrintFilter,
     ) -> Result<Vec<TypeCount>, String> {
         let fts = fts_match(query);
         let mut sql = String::from("SELECT lower(f.ext), COUNT(*) FROM files f");
@@ -380,6 +398,7 @@ impl AppDb {
             param_values.push(creator.to_string());
         }
         push_tag_ids(&mut sql, &mut param_values, tag_ids, tag_match);
+        push_print_filter(&mut sql, &mut param_values, &print_filter);
         if let Some(match_q) = &fts {
             sql.push_str(" AND files_fts MATCH ?");
             param_values.push(match_q.clone());

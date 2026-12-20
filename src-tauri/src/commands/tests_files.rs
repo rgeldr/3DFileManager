@@ -118,6 +118,7 @@
         assert!(omitted.exts.is_empty());
         assert_eq!(omitted.offset, 0);
         assert!(omitted.limit.is_none());
+        assert_eq!(omitted.print_filter, default_print_filter());
         let given: ListFilesArgs = serde_json::from_str(
             r#"{"folder":"all","query":"","creator":"","tag":"","sort":"name","tagMatch":"all","sortDirection":"desc","offset":3,"limit":10}"#,
         )
@@ -148,6 +149,26 @@
         assert_eq!(folder_filter_err("subtree", None), "Missing folder id");
         assert_eq!(folder_filter_err("nope", Some(1)), "Unknown folder filter.");
         assert_eq!(folder_filter_err("All", None), "Unknown folder filter.");
+    }
+
+    #[test]
+    fn parse_print_filter_accepts_statuses_and_history_scopes() {
+        assert_eq!(parse_print_filter("").unwrap(), db::PrintFilter::All);
+        assert_eq!(parse_print_filter("all").unwrap(), db::PrintFilter::All);
+        assert_eq!(parse_print_filter("ALL").unwrap(), db::PrintFilter::All);
+        assert_eq!(
+            parse_print_filter("ever-printed").unwrap(),
+            db::PrintFilter::EverPrinted
+        );
+        assert_eq!(
+            parse_print_filter("never-printed").unwrap(),
+            db::PrintFilter::NeverPrinted
+        );
+        assert_eq!(
+            parse_print_filter("Want").unwrap(),
+            db::PrintFilter::Status("want".into())
+        );
+        assert!(parse_print_filter("nope").is_err());
     }
 
     #[test]
@@ -219,6 +240,7 @@
                 query: String::new(),
                 creator: String::new(),
                 exts: vec!["stl".into()],
+                print_filter: "all".into(),
             },
         )
         .unwrap();
@@ -233,6 +255,7 @@
                 creator: "Ada".into(),
                 tag_ids: vec![hero.id],
                 tag_match: "all".into(),
+                print_filter: "all".into(),
             },
         )
         .unwrap();

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 
-use crate::db::{AppDb, FileQuery, FileRow, FolderFilter, TagMatch};
+use crate::db::{AppDb, FileQuery, FileRow, FolderFilter, PrintFilter, TagMatch};
 use crate::library_events::{emit_library_changed, LibraryChangeKind};
 use tauri::AppHandle;
 
@@ -92,6 +92,7 @@ impl McpHost {
                 limit: Some(limit),
                 offset,
                 untagged_only,
+                print_filter: PrintFilter::All,
             })
         })?;
         Ok(json!({
@@ -128,7 +129,7 @@ impl McpHost {
     fn list_tags(&self) -> Result<Value, String> {
         let tags = self.with_db(|db| {
             db.library_root()?;
-            db.tag_counts(FolderFilter::All, "", "", &[])
+            db.tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All)
         })?;
         Ok(json!({ "tags": tags }))
     }

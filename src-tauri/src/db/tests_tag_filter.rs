@@ -23,7 +23,7 @@
         db.set_tags(only_b, &["Beta".into()]).unwrap();
         db.set_tags(sibling, &["Alpha".into()]).unwrap();
 
-        let counts = db.tag_counts(FolderFilter::Id(models.id), "", "", &[]).unwrap();
+        let counts = db.tag_counts(FolderFilter::Id(models.id), "", "", &[], PrintFilter::All).unwrap();
         assert_eq!(
             counts.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(),
             vec!["Alpha", "Beta"]
@@ -32,7 +32,7 @@
         let beta = counts.iter().find(|tag| tag.name == "Beta").unwrap();
         assert_eq!(alpha.file_count, 2);
         assert_eq!(beta.file_count, 2);
-        let all_counts = db.tag_counts(FolderFilter::All, "", "", &[]).unwrap();
+        let all_counts = db.tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All).unwrap();
         assert_eq!(all_counts.iter().find(|tag| tag.name == "Alpha").unwrap().file_count, 3);
 
         let ids = |rows: Vec<FileRow>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
@@ -50,6 +50,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(any), vec![both, only_a, only_b]);
@@ -68,6 +69,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(all), vec![both]);
@@ -86,6 +88,7 @@
                 limit: Some(1),
                 offset: 1,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(page), vec![only_a]);
@@ -104,6 +107,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(library), vec![both, only_a, sibling]);
@@ -122,10 +126,11 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(searched), vec![only_a]);
-        let searched_counts = db.tag_counts(FolderFilter::Id(models.id), "onlya", "", &[]).unwrap();
+        let searched_counts = db.tag_counts(FolderFilter::Id(models.id), "onlya", "", &[], PrintFilter::All).unwrap();
         assert_eq!(searched_counts.iter().find(|tag| tag.name == "Alpha").unwrap().file_count, 1);
         assert_eq!(searched_counts.iter().find(|tag| tag.name == "Beta").unwrap().file_count, 0);
 
@@ -143,6 +148,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         assert_eq!(ids(deduped), vec![both]);
@@ -172,7 +178,7 @@
         db.update_file(guild, "guild", "Artisan Guild", "", Some(child.id)).unwrap();
 
         let humans = db
-            .tag_counts(FolderFilter::All, "", "", &[])
+            .tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All)
             .unwrap()
             .into_iter()
             .find(|tag| tag.name == "Humans")
@@ -193,6 +199,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: false,
+                print_filter: PrintFilter::All,
             })
             .unwrap()
         };
@@ -227,12 +234,12 @@
         db.set_tags(here, &["Local".into()]).unwrap();
         db.set_tags(there, &["RemoteOnly".into()]).unwrap();
 
-        let counts = db.tag_counts(FolderFilter::Id(models.id), "", "", &[]).unwrap();
+        let counts = db.tag_counts(FolderFilter::Id(models.id), "", "", &[], PrintFilter::All).unwrap();
         assert_eq!(
             counts.iter().map(|tag| (tag.name.as_str(), tag.file_count)).collect::<Vec<_>>(),
             vec![("Local", 1), ("RemoteOnly", 0)]
         );
-        let all = db.tag_counts(FolderFilter::All, "", "", &[]).unwrap();
+        let all = db.tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All).unwrap();
         assert!(all.iter().any(|tag| tag.name == "RemoteOnly" && tag.file_count == 1));
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -18,6 +18,7 @@
                 limit: None,
                 offset: 0,
                 untagged_only: true,
+                print_filter: PrintFilter::All,
             })
             .unwrap();
         let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();

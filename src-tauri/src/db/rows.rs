@@ -29,6 +29,17 @@ struct FileSeed {
     mtime: i64,
     thumb_status: String,
     missing: bool,
+    print_status: String,
+    print_count: i64,
+    last_printed_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrintFilter {
+    All,
+    Status(String),
+    EverPrinted,
+    NeverPrinted,
 }
 
 pub struct ThumbCandidate {
@@ -108,6 +119,23 @@ pub struct FileQuery<'a> {
     pub limit: Option<u32>,
     pub offset: u32,
     pub untagged_only: bool,
+    pub print_filter: PrintFilter,
+}
+
+pub fn push_print_filter(sql: &mut String, params: &mut Vec<String>, filter: &PrintFilter) {
+    match filter {
+        PrintFilter::All => {}
+        PrintFilter::Status(status) => {
+            sql.push_str(" AND f.print_status = ? COLLATE NOCASE");
+            params.push(status.to_ascii_lowercase());
+        }
+        PrintFilter::EverPrinted => {
+            sql.push_str(" AND f.print_count > 0");
+        }
+        PrintFilter::NeverPrinted => {
+            sql.push_str(" AND f.print_count = 0");
+        }
+    }
 }
 
 pub fn push_ext_in(sql: &mut String, params: &mut Vec<String>, exts: &[&str]) {

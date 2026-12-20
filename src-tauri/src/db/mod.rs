@@ -45,6 +45,9 @@ pub struct FileRow {
     pub tags: Vec<String>,
     pub absolute_path: String,
     pub thumb_path: Option<String>,
+    pub print_status: String,
+    pub print_count: i64,
+    pub last_printed_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +101,7 @@ include!("listing.rs");
 include!("tags.rs");
 include!("thumbs.rs");
 include!("rows.rs");
+include!("print_events.rs");
 
 #[cfg(test)]
 mod tests {
@@ -130,7 +134,7 @@ mod tests {
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert!(version >= 4);
+        assert!(version >= 5);
         drop(db);
         let _db2 = open(&dir).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
@@ -149,4 +153,5 @@ mod tests {
     include!("tests_setup.rs");
     include!("tests_schema.rs");
     include!("tests_mcp.rs");
+    include!("tests_print_events.rs");
 }

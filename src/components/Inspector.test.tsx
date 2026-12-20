@@ -37,6 +37,9 @@ function file(): FileRow {
     tags: [],
     absolutePath: "/library/shot.png",
     thumbPath: null,
+    printStatus: "unprinted",
+    printCount: 0,
+    lastPrintedAt: null,
   };
 }
 

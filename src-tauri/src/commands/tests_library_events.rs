@@ -58,6 +58,7 @@
             ("downloads.rs", include_str!("downloads.rs")),
             ("windows.rs", include_str!("windows.rs")),
             ("mcp.rs", include_str!("mcp.rs")),
+            ("print.rs", include_str!("print.rs")),
         ];
         for (file, src) in sources {
             assert!(
@@ -159,6 +160,7 @@ async fn delete_folder() {\n\
             include_str!("files.rs"),
             include_str!("settings.rs"),
             include_str!("mcp.rs"),
+            include_str!("print.rs"),
             include_str!("import_cmd.rs"),
             include_str!("thumbs.rs"),
             include_str!("downloads.rs"),
@@ -187,6 +189,9 @@ async fn delete_folder() {\n\
             ("set_downloads_folder", "settings"),
             ("set_mcp_enabled", "settings"),
             ("set_mcp_port", "settings"),
+            ("set_print_status", "files"),
+            ("log_print_event", "files"),
+            ("delete_print_event", "files"),
             ("clear_thumbnail_cache", "files"),
         ];
         for (name, kind) in expected {

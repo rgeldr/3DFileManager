@@ -240,7 +240,7 @@
         assert!(fdm.custom);
         assert_eq!(fdm.color, "#336699");
         assert_eq!(fdm.auto_color, tag_auto_color("FDM"));
-        let counts = db.tag_counts(FolderFilter::All, "", "", &[]).unwrap();
+        let counts = db.tag_counts(FolderFilter::All, "", "", &[], PrintFilter::All).unwrap();
         assert_eq!(counts.iter().find(|tag| tag.name == "FDM").unwrap().color, "#336699");
 
         db.set_tag_color(fdm.id, None).unwrap();

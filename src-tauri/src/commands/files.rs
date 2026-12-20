@@ -60,6 +60,27 @@ struct ListFilesArgs {
     limit: Option<u32>,
     #[serde(default)]
     offset: u32,
+    #[serde(default = "default_print_filter")]
+    print_filter: String,
+}
+
+fn default_print_filter() -> String {
+    "all".into()
+}
+
+fn parse_print_filter(raw: &str) -> Result<db::PrintFilter, String> {
+    let value = raw.trim().to_ascii_lowercase();
+    if value.is_empty() || value == "all" {
+        return Ok(db::PrintFilter::All);
+    }
+    if value == "ever-printed" {
+        return Ok(db::PrintFilter::EverPrinted);
+    }
+    if value == "never-printed" {
+        return Ok(db::PrintFilter::NeverPrinted);
+    }
+    db::normalize_print_status(&value)?;
+    Ok(db::PrintFilter::Status(value))
 }
 
 fn default_tag_match() -> String {
@@ -106,6 +127,7 @@ pub(crate) fn query_files(db: &AppDb, args: &ListFilesArgs) -> Result<Vec<db::Fi
         limit: args.limit,
         offset: args.offset,
         untagged_only: false,
+        print_filter: parse_print_filter(&args.print_filter)?,
     })
 }
 
@@ -113,13 +135,26 @@ pub(crate) fn query_tag_counts(db: &AppDb, args: &TagCountArgs) -> Result<Vec<db
     let filter = folder_filter(&args.folder, args.folder_id)?;
     let exts = crate::names::ext_filter_values(&args.exts);
     let ext_refs: Vec<&str> = exts.iter().map(String::as_str).collect();
-    db.tag_counts(filter, &args.query, &args.creator, &ext_refs)
+    db.tag_counts(
+        filter,
+        &args.query,
+        &args.creator,
+        &ext_refs,
+        parse_print_filter(&args.print_filter)?,
+    )
 }
 
 pub(crate) fn query_type_counts(db: &AppDb, args: &TypeCountArgs) -> Result<Vec<db::TypeCount>, String> {
     let filter = folder_filter(&args.folder, args.folder_id)?;
     let tag_match = tag_match_mode(&args.tag_match)?;
-    db.type_counts(filter, &args.query, &args.creator, &args.tag_ids, tag_match)
+    db.type_counts(
+        filter,
+        &args.query,
+        &args.creator,
+        &args.tag_ids,
+        tag_match,
+        parse_print_filter(&args.print_filter)?,
+    )
 }
 
 pub(crate) fn list_creators_for_args(db: &AppDb, args: &ListCreatorsArgs) -> Result<Vec<String>, String> {
@@ -224,6 +259,8 @@ struct TagCountArgs {
     creator: String,
     #[serde(default)]
     exts: Vec<String>,
+    #[serde(default = "default_print_filter")]
+    print_filter: String,
 }
 
 #[tauri::command]
@@ -247,6 +284,8 @@ struct TypeCountArgs {
     tag_ids: Vec<i64>,
     #[serde(default = "default_tag_match")]
     tag_match: String,
+    #[serde(default = "default_print_filter")]
+    print_filter: String,
 }
 
 #[tauri::command]

@@ -256,6 +256,9 @@
             mtime: 22,
             thumb_status: status.into(),
             missing,
+            print_status: "unprinted".into(),
+            print_count: 0,
+            last_printed_at: None,
         };
         let row = db
             .hydrate_with_tags(seed(5, "ok", "abc", false), &root, vec!["zeta".into()])
