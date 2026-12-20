@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import type { LibraryModel } from "../../hooks/useLibrary";
-import { defaultPrinterConfig, printerKindLabel, validatePrinterDraft } from "../../lib/printerForm";
+import {
+  composePrintersToPersist,
+  defaultPrinterConfig,
+  printerKindLabel,
+  printersUiAfterPersist,
+} from "../../lib/printerForm";
 import type { PrinterConfig, PrinterKind, PrinterListItem } from "../../types";
 import { Modal } from "./Modal";
 
@@ -10,7 +15,7 @@ function mergeList(items: PrinterListItem[]): PrinterConfig[] {
 }
 
 export function PrintersDialog({ app }: { app: LibraryModel }) {
-  const { printersOpen, setPrintersOpen, setError, setToast } = app;
+  const { printersOpen, setPrintersOpen, setError, showToast } = app;
   const [printers, setPrinters] = useState<PrinterConfig[]>([]);
   const [hasSecretById, setHasSecretById] = useState<Record<string, boolean>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -42,24 +47,30 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
     };
   }, [printersOpen, setError]);
 
-  const persistList = async (next: PrinterConfig[]): Promise<boolean> => {
-    const err = next.map(validatePrinterDraft).find(Boolean);
-    if (err) {
-      setError(err);
+  const persistForAction = async (
+    ui: PrinterConfig[],
+    options?: { requireValidSelectedId?: string; savedForCompose?: PrinterConfig[] },
+  ): Promise<boolean> => {
+    const savedForCompose = options?.savedForCompose ?? saved.current;
+    const built = composePrintersToPersist(ui, savedForCompose, options?.requireValidSelectedId);
+    if (!built.ok) {
+      setError(built.error);
       return false;
     }
-    if (JSON.stringify(next) === JSON.stringify(saved.current)) {
-      setPrinters(next);
+    const { toPersist, normalizedUi } = built;
+    setPrinters(normalizedUi);
+
+    if (JSON.stringify(toPersist) === JSON.stringify(saved.current)) {
       return true;
     }
     try {
-      const stored = await api.setPrinters(next);
+      const stored = await api.setPrinters(toPersist);
       saved.current = stored;
-      setPrinters(stored);
+      setPrinters(printersUiAfterPersist(stored, normalizedUi, toPersist));
       return true;
     } catch (e) {
       setError(String(e));
-      setPrinters(saved.current);
+      setPrinters(ui);
       return false;
     }
   };
@@ -80,8 +91,16 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
   const removeSelected = () => {
     if (!selectedId) return;
     const id = selectedId;
+    const isSaved = saved.current.some((p) => p.id === id);
+    if (!isSaved) {
+      const next = printers.filter((p) => p.id !== id);
+      setPrinters(next);
+      setSelectedId(next[0]?.id ?? null);
+      return;
+    }
     const next = printers.filter((p) => p.id !== id);
-    void persistList(next).then((ok) => {
+    const nextSaved = saved.current.filter((p) => p.id !== id);
+    void persistForAction(next, { savedForCompose: nextSaved }).then((ok) => {
       if (!ok) return;
       void api.clearPrinterSecret(id).catch(() => undefined);
       setHasSecretById((prev) => {
@@ -95,7 +114,7 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
 
   const saveDetails = async () => {
     if (!selected) return;
-    const ok = await persistList(printers);
+    const ok = await persistForAction(printers, { requireValidSelectedId: selected.id });
     if (!ok) return;
     if (secretDraft.trim()) {
       try {
@@ -112,18 +131,23 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
     if (!selected) return;
     setTesting(true);
     try {
+      const ok = await persistForAction(printers, { requireValidSelectedId: selected.id });
+      if (!ok) return;
       if (secretDraft.trim()) {
         await api.setPrinterSecret(selected.id, secretDraft.trim());
         setHasSecretById((prev) => ({ ...prev, [selected.id]: true }));
         setSecretDraft("");
       }
-      await persistList(printers);
       const result = await api.testPrinterConnection(selected.id);
-      setToast(result.message);
+      showToast(result.message);
       const rows = await api.listPrinters();
       const configs = mergeList(rows);
       saved.current = configs;
-      setPrinters(configs);
+      setPrinters((current) => {
+        const storedIds = new Set(configs.map((row) => row.id));
+        const drafts = current.filter((row) => !storedIds.has(row.id));
+        return [...configs, ...drafts];
+      });
     } catch (e) {
       setError(String(e));
     } finally {
