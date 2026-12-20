@@ -58,6 +58,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(images), vec![photo, other_photo]);
@@ -75,6 +76,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(stl_humans), vec![part]);
@@ -92,6 +94,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(library), vec![part, remote]);
@@ -109,6 +112,7 @@
                 sort_direction: "asc",
                 limit: Some(1),
                 offset: 1,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(page), vec![other_photo]);
@@ -126,6 +130,7 @@
                 sort_direction: "asc",
                 limit: None,
                 offset: 0,
+                untagged_only: false,
             })
             .unwrap();
         assert_eq!(ids(ignored), vec![part, photo, other_photo, note]);

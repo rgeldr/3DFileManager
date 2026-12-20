@@ -21,7 +21,107 @@ impl AppDb {
             sort_direction,
             limit: None,
             offset: 0,
+            untagged_only: false,
         })
+    }
+
+    fn fetch_file_seed(&self, sql_where: &str, param: &str) -> Result<Option<FileSeed>, String> {
+        let sql = format!(
+            "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing
+             FROM files f WHERE f.missing = 0 AND {sql_where}"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let seed = stmt
+            .query_row([param], |r| {
+                Ok(FileSeed {
+                    id: r.get(0)?,
+                    original_name: r.get(1)?,
+                    sort_name: r.get(2)?,
+                    stored_relpath: r.get(3)?,
+                    ext: r.get(4)?,
+                    size_bytes: r.get(5)?,
+                    sha256: r.get(6)?,
+                    folder_id: r.get(7)?,
+                    creator: r.get(8)?,
+                    notes: r.get(9)?,
+                    source_archive: r.get(10)?,
+                    imported_at: r.get(11)?,
+                    mtime: r.get(12)?,
+                    thumb_status: r.get(13)?,
+                    missing: r.get::<_, i64>(14)? != 0,
+                })
+            })
+            .optional()
+            .map_err(|e| e.to_string())?;
+        Ok(seed)
+    }
+
+    fn fetch_file_seed_by_id(&self, id: i64) -> Result<Option<FileSeed>, String> {
+        let sql = "SELECT f.id, f.original_name, f.sort_name, f.stored_relpath, f.ext, f.size_bytes, f.sha256, f.folder_id, f.creator, f.notes, f.source_archive, f.imported_at, f.mtime, f.thumb_status, f.missing
+             FROM files f WHERE f.missing = 0 AND f.id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(|e| e.to_string())?;
+        let seed = stmt
+            .query_row([id], |r| {
+                Ok(FileSeed {
+                    id: r.get(0)?,
+                    original_name: r.get(1)?,
+                    sort_name: r.get(2)?,
+                    stored_relpath: r.get(3)?,
+                    ext: r.get(4)?,
+                    size_bytes: r.get(5)?,
+                    sha256: r.get(6)?,
+                    folder_id: r.get(7)?,
+                    creator: r.get(8)?,
+                    notes: r.get(9)?,
+                    source_archive: r.get(10)?,
+                    imported_at: r.get(11)?,
+                    mtime: r.get(12)?,
+                    thumb_status: r.get(13)?,
+                    missing: r.get::<_, i64>(14)? != 0,
+                })
+            })
+            .optional()
+            .map_err(|e| e.to_string())?;
+        Ok(seed)
+    }
+
+    pub fn catalog_file_by_id(&self, id: i64) -> Result<Option<FileRow>, String> {
+        let Some(seed) = self.fetch_file_seed_by_id(id)? else {
+            return Ok(None);
+        };
+        let root = self.library_root().unwrap_or_default();
+        let tag_map = self.tags_for_ids(&[seed.id])?;
+        let tags = tag_map.get(&seed.id).cloned().unwrap_or_default();
+        Ok(Some(self.hydrate_with_tags(seed, &root, tags)?))
+    }
+
+    pub fn catalog_file_by_relpath(&self, stored_relpath: &str) -> Result<Option<FileRow>, String> {
+        let rel = stored_relpath.trim().replace('\\', "/");
+        if rel.is_empty()
+            || rel.contains("..")
+            || rel.starts_with('/')
+            || rel.contains(':')
+            || std::path::Path::new(&rel).is_absolute()
+        {
+            return Err("Invalid file path.".into());
+        }
+        let root = self.library_root()?;
+        let abs = std::path::Path::new(&root).join(&rel);
+        if abs.exists() {
+            let canonical = dunce::canonicalize(&abs)
+                .map_err(|_| "File path is outside the library.".to_string())?;
+            let root_canon =
+                dunce::canonicalize(&root).map_err(|_| "Library root is unavailable.".to_string())?;
+            if !canonical.starts_with(&root_canon) {
+                return Err("File path is outside the library.".into());
+            }
+        }
+        let Some(seed) = self.fetch_file_seed("f.stored_relpath = ?1 COLLATE NOCASE", &rel)? else {
+            return Ok(None);
+        };
+        let tag_map = self.tags_for_ids(&[seed.id])?;
+        let tags = tag_map.get(&seed.id).cloned().unwrap_or_default();
+        Ok(Some(self.hydrate_with_tags(seed, &root, tags)?))
     }
 
     pub fn query_files(&self, list: FileQuery<'_>) -> Result<Vec<FileRow>, String> {
@@ -49,6 +149,11 @@ impl AppDb {
         }
         push_tag_ids(&mut sql, &mut param_values, list.tag_ids, list.tag_match);
         push_ext_in(&mut sql, &mut param_values, list.exts);
+        if list.untagged_only {
+            sql.push_str(
+                " AND NOT EXISTS (SELECT 1 FROM file_tags ft WHERE ft.file_id = f.id)",
+            );
+        }
         if let Some(match_q) = &fts {
             sql.push_str(" AND files_fts MATCH ?");
             param_values.push(match_q.clone());

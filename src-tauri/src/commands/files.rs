@@ -105,6 +105,7 @@ pub(crate) fn query_files(db: &AppDb, args: &ListFilesArgs) -> Result<Vec<db::Fi
         sort_direction: &args.sort_direction,
         limit: args.limit,
         offset: args.offset,
+        untagged_only: false,
     })
 }
 

@@ -74,6 +74,7 @@ export function useLibrary() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [tagColorOpen, setTagColorOpen] = useState(false);
   const [externalProgramsOpen, setExternalProgramsOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const [printersOpen, setPrintersOpen] = useState(false);
   const [aboutVersion, setAboutVersion] = useState<string | null>(null);
   const [aboutVersionFailed, setAboutVersionFailed] = useState(false);
@@ -122,6 +123,7 @@ export function useLibrary() {
     showAbout: () => undefined,
     openTagColors: () => undefined,
     openExternalPrograms: () => undefined,
+    openMcpServer: () => undefined,
     openPrinters: () => undefined,
     setDownloadsFolder: () => undefined,
     openNewWindow: () => undefined,
@@ -554,7 +556,7 @@ export function useLibrary() {
   }, []);
 
   const dialogOpen = Boolean(
-    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || printersOpen || creatorTarget || dragFailure,
+    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure,
   );
   const dialogBlockRef = useRef(false);
   dialogBlockRef.current = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
@@ -612,7 +614,7 @@ export function useLibrary() {
     importCreator, setImportCreator, importTags, setImportTags, importTagText, setImportTagText,
     folderTagTarget, setFolderTagTarget, creatorTarget, setCreatorTarget, creatorValue, setCreatorValue,
     includeSubfolders, setIncludeSubfolders, creatorFileCount, setCreatorFileCount,
-    aboutOpen, setAboutOpen, tagColorOpen, setTagColorOpen, externalProgramsOpen, setExternalProgramsOpen, printersOpen, setPrintersOpen, aboutVersion, setAboutVersion, aboutVersionFailed, setAboutVersionFailed,
+    aboutOpen, setAboutOpen, tagColorOpen, setTagColorOpen, externalProgramsOpen, setExternalProgramsOpen, mcpOpen, setMcpOpen, printersOpen, setPrintersOpen, aboutVersion, setAboutVersion, aboutVersionFailed, setAboutVersionFailed,
     dragFailure, setDragFailure, fileMenu, setFileMenu, sidebarWidth, setSidebarWidth,
     inspectorWidth, setInspectorWidth, inspectorPinned, setInspectorPinned,
     sidebarPinned, setSidebarPinned,

@@ -72,6 +72,8 @@ const settings: Settings = {
   detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
   externalPrograms: [],
   downloadsFolder: null,
+  enableMcpServer: false,
+  mcpPort: 17340,
 };
 
 describe("MenuBar", () => {
@@ -88,6 +90,7 @@ describe("MenuBar", () => {
         setTheme: vi.fn(),
         setGrid: vi.fn(),
         showAbout: vi.fn(),
+        openMcpServer: vi.fn(),
         openTagColors: vi.fn(),
         openExternalPrograms: vi.fn(),
         openPrinters: vi.fn(),
@@ -120,6 +123,7 @@ describe("MenuBar", () => {
     byText("Import backup...")?.action?.();
     byText("Rescan library")?.action?.();
     byText("Clear thumbnail cache")?.action?.();
+    byText("MCP Server…")?.action?.();
     byText("About")?.action?.();
     byText("Tag color…")?.action?.();
     byText("External programs…")?.action?.();
@@ -141,6 +145,7 @@ describe("MenuBar", () => {
     expect(actions.current.restoreLibrary).toHaveBeenCalled();
     expect(actions.current.rescan).toHaveBeenCalled();
     expect(actions.current.clearThumbs).toHaveBeenCalled();
+    expect(actions.current.openMcpServer).toHaveBeenCalled();
     expect(actions.current.showAbout).toHaveBeenCalled();
     expect(actions.current.openTagColors).toHaveBeenCalled();
     expect(actions.current.openExternalPrograms).toHaveBeenCalled();

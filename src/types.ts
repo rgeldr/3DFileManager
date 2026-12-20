@@ -94,6 +94,16 @@ export interface Settings {
   detailsColumns: DetailsColumns;
   externalPrograms: ExternalProgram[];
   downloadsFolder: string | null;
+  enableMcpServer: boolean;
+  mcpPort: number;
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  port: number;
+  running: boolean;
+  error: string | null;
+  clientConfigJson: string;
 }
 
 export interface DragReport {

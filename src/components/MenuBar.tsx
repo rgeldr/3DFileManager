@@ -89,6 +89,7 @@ export function MenuBar(s: {
           await Submenu.new({
             text: "Help",
             items: [
+              await MenuItem.new({ text: "MCP Server…", action: () => actions.current.openMcpServer() }),
               await MenuItem.new({ text: "About", action: () => actions.current.showAbout() }),
             ],
           }),

@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIBRARY_SEARCH_LIMIT } from "../lib/tagFilter";
@@ -93,6 +93,8 @@ const settings = {
   detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
   externalPrograms: [],
   downloadsFolder: null,
+  enableMcpServer: false,
+  mcpPort: 17340,
 };
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -106,7 +108,9 @@ function mockCatalog() {
   api.listTypeCounts.mockResolvedValue([]);
 }
 
-afterEach(() => {
+afterEach(async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   vi.useRealTimers();
   for (const value of Object.values(api)) value.mockReset();
   vi.restoreAllMocks();
@@ -1036,5 +1040,17 @@ describe("useLibrary", () => {
       result.current.openRenameFile(404);
     });
     expect(result.current.namePrompt).toBeNull();
+  });
+
+  it("does not refresh catalog lists after the hook unmounts and mocks are cleared", async () => {
+    api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
+    mockCatalog();
+    const { result, unmount } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    unmount();
+    for (const value of Object.values(api)) value.mockReset();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(api.listTypeCounts).not.toHaveBeenCalled();
+    expect(api.listFiles).not.toHaveBeenCalled();
   });
 });

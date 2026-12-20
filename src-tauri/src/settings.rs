@@ -33,6 +33,14 @@ fn default_search_scope() -> String {
     "library".into()
 }
 
+fn default_enable_mcp_server() -> bool {
+    false
+}
+
+fn default_mcp_port() -> u16 {
+    17340
+}
+
 fn default_details_columns() -> DetailsColumns {
     DetailsColumns {
         name: 240,
@@ -79,6 +87,10 @@ pub struct Settings {
     pub external_programs: Vec<ExternalProgram>,
     #[serde(default)]
     pub downloads_folder: Option<String>,
+    #[serde(default = "default_enable_mcp_server")]
+    pub enable_mcp_server: bool,
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
 }
 
 impl Default for Settings {
@@ -97,8 +109,17 @@ impl Default for Settings {
             details_columns: default_details_columns(),
             external_programs: Vec::new(),
             downloads_folder: None,
+            enable_mcp_server: default_enable_mcp_server(),
+            mcp_port: default_mcp_port(),
         }
     }
+}
+
+pub fn validate_mcp_port(port: u16) -> Result<(), String> {
+    if port == 0 {
+        return Err("MCP port must be between 1 and 65535.".into());
+    }
+    Ok(())
 }
 
 pub fn settings_path(data_dir: &Path) -> PathBuf {
@@ -230,6 +251,19 @@ mod tests {
         assert!(parsed.external_programs.is_empty());
         assert!(parsed.downloads_folder.is_none());
         assert!(Settings::default().downloads_folder.is_none());
+        assert!(!parsed.enable_mcp_server);
+        assert_eq!(parsed.mcp_port, default_mcp_port());
+        assert!(!default_enable_mcp_server());
+        assert!(!Settings::default().enable_mcp_server);
+        assert_eq!(Settings::default().mcp_port, 17340);
+    }
+
+    #[test]
+    fn mcp_settings_default_off_and_validate_port() {
+        assert!(validate_mcp_port(17340).is_ok());
+        assert!(validate_mcp_port(1).is_ok());
+        assert!(validate_mcp_port(65535).is_ok());
+        assert!(validate_mcp_port(0).is_err());
     }
 
     #[test]

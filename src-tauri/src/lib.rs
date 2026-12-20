@@ -15,6 +15,7 @@ mod preview;
 mod relocate;
 mod rescan;
 mod settings;
+mod mcp;
 mod downloads;
 mod printers;
 mod updater_version;
@@ -42,6 +43,7 @@ include!("commands/import_cmd.rs");
 include!("commands/thumbs.rs");
 include!("commands/open.rs");
 include!("commands/downloads.rs");
+include!("commands/mcp.rs");
 include!("commands/windows.rs");
 include!("commands/printers.rs");
 
@@ -79,12 +81,15 @@ pub fn run() {
                 allow_asset_scope(app.handle(), PathBuf::from(&root).as_path());
             }
             allow_asset_scope(app.handle(), &dir.join("thumbs"));
+            let db_arc = Arc::new(Mutex::new(db));
+            let mcp = Arc::new(crate::mcp::McpController::new(db_arc.clone()));
             let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
                 crate::printers::OsSecretStore::new(),
             ));
             let printer_manager = Arc::new(crate::printers::PrinterManager::new());
             let state = AppState {
-                db: Arc::new(Mutex::new(db)),
+                db: db_arc,
+                mcp,
                 thumbs: Arc::new(Mutex::new(thumbs)),
                 import_cancel: Arc::new(AtomicBool::new(false)),
                 disk_cancel: Arc::new(AtomicBool::new(false)),
@@ -95,7 +100,12 @@ pub fn run() {
                 printer_manager: printer_manager.clone(),
             };
             hash_pass::spawn_hash_pass_if_needed(app.handle().clone(), state.db.clone());
+            let boot_settings = {
+                let db = state.db.lock().expect("db lock");
+                db.settings()
+            };
             app.manage(state);
+            sync_mcp_on_boot(app.handle(), &boot_settings);
             printer_manager.restart(
                 app.handle().clone(),
                 dir.clone(),
@@ -174,6 +184,9 @@ pub fn run() {
             text_preview,
             debug_log,
             open_new_window,
+            get_mcp_status,
+            set_mcp_enabled,
+            set_mcp_port,
             list_printers,
             set_printers,
             set_printer_secret,
@@ -181,8 +194,13 @@ pub fn run() {
             test_printer_connection,
             printer_snapshots
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running 3D File Library");
+        .build(tauri::generate_context!())
+        .expect("error while running 3D File Library")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                stop_mcp_on_exit(app);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -198,5 +216,6 @@ mod tests {
     include!("commands/tests_library.rs");
     include!("commands/tests_settings.rs");
     include!("commands/tests_import_cmd.rs");
+    include!("commands/tests_mcp.rs");
     include!("commands/tests_printers.rs");
 }

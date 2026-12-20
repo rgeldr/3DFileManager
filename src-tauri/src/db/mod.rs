@@ -148,4 +148,5 @@ mod tests {
     include!("tests_support.rs");
     include!("tests_setup.rs");
     include!("tests_schema.rs");
+    include!("tests_mcp.rs");
 }

@@ -96,6 +96,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
   const setDiskDialog = vi.fn();
   const setTagColorOpen = vi.fn();
   const setExternalProgramsOpen = vi.fn();
+  const setMcpOpen = vi.fn();
   const setPrintersOpen = vi.fn();
   const refreshLists = vi.fn(async () => undefined);
   const runDiskOp = vi.fn(async () => undefined);
@@ -114,6 +115,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
       showAbout: () => undefined,
       openTagColors: () => undefined,
       openExternalPrograms: () => undefined,
+      openMcpServer: () => undefined,
       openPrinters: () => undefined,
       setDownloadsFolder: () => undefined,
       openNewWindow: () => undefined,
@@ -174,6 +176,7 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
     setAboutOpen,
     setTagColorOpen,
     setExternalProgramsOpen,
+    setMcpOpen,
     setPrintersOpen,
     applyDownloadsFolder: vi.fn(async () => undefined),
     libraryBusy: { current: false },
@@ -210,6 +213,7 @@ describe("useSessionEffects", () => {
       state.actions.current.setTheme("light");
       state.actions.current.showAbout();
       state.actions.current.openExternalPrograms();
+      state.actions.current.openMcpServer();
       state.actions.current.openPrinters();
     });
     expect(state.setTheme).toHaveBeenCalledWith("light");
@@ -217,6 +221,7 @@ describe("useSessionEffects", () => {
     expect(state.setAboutOpen).toHaveBeenCalledWith(true);
     expect(state.setAboutVersion).toHaveBeenCalledWith(null);
     expect(state.setExternalProgramsOpen).toHaveBeenCalledWith(true);
+    expect(state.setMcpOpen).toHaveBeenCalledWith(true);
     expect(state.setPrintersOpen).toHaveBeenCalledWith(true);
   });
 
@@ -765,6 +770,8 @@ describe("useSessionEffects", () => {
       detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
       externalPrograms: [],
       downloadsFolder: null,
+      enableMcpServer: false,
+      mcpPort: 17340,
     };
     const state = sessionBag({ setPreviewIconsEnabled, ready: true, settings });
     renderHook(() => useSessionEffects(state as Parameters<typeof useSessionEffects>[0]));

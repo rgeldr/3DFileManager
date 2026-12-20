@@ -27,6 +27,8 @@ vi.mock("../api", () => ({
         detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
         externalPrograms: [],
         downloadsFolder: null,
+        enableMcpServer: false,
+        mcpPort: 17340,
       },
       folders: [],
       missingCount: 0,
@@ -79,6 +81,8 @@ const settings: Settings = {
   detailsColumns: { name: 240, size: 96, modified: 176, added: 176, creator: 128 },
   externalPrograms: [],
   downloadsFolder: null,
+  enableMcpServer: false,
+  mcpPort: 17340,
 };
 
 const actions: Actions = {
@@ -97,6 +101,7 @@ const actions: Actions = {
   openPrinters: () => undefined,
   setDownloadsFolder: () => undefined,
   openNewWindow: () => undefined,
+  openMcpServer: () => undefined,
 };
 
 describe("useLibraryEffects", () => {
@@ -171,6 +176,7 @@ describe("useLibraryEffects", () => {
         setAboutOpen: () => undefined,
         setTagColorOpen: () => undefined,
         setExternalProgramsOpen: () => undefined,
+        setMcpOpen: () => undefined,
         setPrintersOpen: () => undefined,
         applyDownloadsFolder: async () => undefined,
         libraryBusy: { current: false },
