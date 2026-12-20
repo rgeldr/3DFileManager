@@ -131,22 +131,22 @@ export function PrintersDialog({ app }: { app: LibraryModel }) {
     if (!selected) return;
     setTesting(true);
     try {
+      const ok = await persistForAction(printers, { requireValidSelectedId: selected.id });
+      if (!ok) return;
       if (secretDraft.trim()) {
         await api.setPrinterSecret(selected.id, secretDraft.trim());
         setHasSecretById((prev) => ({ ...prev, [selected.id]: true }));
         setSecretDraft("");
       }
-      const ok = await persistForAction(printers, { requireValidSelectedId: selected.id });
-      if (!ok) return;
       const result = await api.testPrinterConnection(selected.id);
       showToast(result.message);
       const rows = await api.listPrinters();
       const configs = mergeList(rows);
       saved.current = configs;
       setPrinters((current) => {
-        const built = composePrintersToPersist(current, configs);
-        if (!built.ok) return configs;
-        return printersUiAfterPersist(configs, built.normalizedUi, built.toPersist);
+        const storedIds = new Set(configs.map((row) => row.id));
+        const drafts = current.filter((row) => !storedIds.has(row.id));
+        return [...configs, ...drafts];
       });
     } catch (e) {
       setError(String(e));

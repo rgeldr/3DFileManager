@@ -26,10 +26,6 @@ export function normalizePrinterHost(raw: string): string {
   return host.replace(/\/+$/, "");
 }
 
-function withNormalizedHost(printer: PrinterConfig): PrinterConfig {
-  return { ...printer, host: normalizePrinterHost(printer.host) };
-}
-
 function validationMessage(printer: PrinterConfig): string | null {
   if (!printer.name.trim()) return "Enter a printer name.";
   if (!normalizePrinterHost(printer.host)) {
@@ -65,7 +61,10 @@ export function composePrintersToPersist(
   saved: PrinterConfig[],
   requireValidSelectedId?: string,
 ): PrintersPersistBuildResult {
-  const normalizedUi = ui.map(withNormalizedHost);
+  const normalizedUi = ui.map((printer) => ({
+    ...printer,
+    host: normalizePrinterHost(printer.host),
+  }));
 
   if (requireValidSelectedId) {
     const selected = normalizedUi.find((p) => p.id === requireValidSelectedId);

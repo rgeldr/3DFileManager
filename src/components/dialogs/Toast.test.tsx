@@ -25,4 +25,15 @@ describe("Toast", () => {
     fireEvent.click(screen.getByRole("status"));
     expect(setToast).toHaveBeenCalledWith(null);
   });
+
+  it("dismisses when Enter is pressed on the toast", () => {
+    const setToast = vi.fn();
+    render(
+      <Toast
+        app={{ toast: "Moonraker is reachable.", setToast } as unknown as LibraryModel}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("status"), { key: "Enter" });
+    expect(setToast).toHaveBeenCalledWith(null);
+  });
 });
