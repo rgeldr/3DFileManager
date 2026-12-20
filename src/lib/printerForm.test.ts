@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { defaultPrinterConfig, printerKindLabel, validatePrinterDraft } from "./printerForm";
+import {
+  buildPrintersPersistPayload,
+  defaultPrinterConfig,
+  normalizePrinterHost,
+  printerKindLabel,
+  printersUiAfterPersist,
+  validatePrinterDraft,
+} from "./printerForm";
 
 describe("printerForm", () => {
   it("labels printer kinds", () => {
@@ -12,6 +19,48 @@ describe("printerForm", () => {
     expect(validatePrinterDraft(printer)).toMatch(/name/i);
     printer.name = "X";
     expect(validatePrinterDraft(printer)).toMatch(/host/i);
+    expect(validatePrinterDraft(printer)).toMatch(/^X:/);
+  });
+
+  it("normalizePrinterHost strips URLs and trailing slashes", () => {
+    expect(normalizePrinterHost("http://ecc.carbon2/")).toBe("ecc.carbon2");
+    expect(normalizePrinterHost("http://192.168.1.127/")).toBe("192.168.1.127");
+    expect(normalizePrinterHost("https://192.168.1.127:7125/")).toBe("192.168.1.127:7125");
+    expect(normalizePrinterHost("  10.0.0.1  ")).toBe("10.0.0.1");
+  });
+
+  it("buildPrintersPersistPayload ignores incomplete sibling drafts", () => {
+    const saved: ReturnType<typeof defaultPrinterConfig>[] = [];
+    const incompleteBambu = defaultPrinterConfig("bambuLan");
+    const completeMoon = defaultPrinterConfig("moonraker");
+    completeMoon.name = "Carbon";
+    completeMoon.host = "10.0.0.5";
+    const ui = [incompleteBambu, completeMoon];
+    const result = buildPrintersPersistPayload(ui, saved, completeMoon.id);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.toPersist).toHaveLength(1);
+    expect(result.toPersist[0]?.id).toBe(completeMoon.id);
+  });
+
+  it("buildPrintersPersistPayload fails on invalid selected printer", () => {
+    const moon = defaultPrinterConfig("moonraker");
+    moon.name = "Carbon";
+    const result = buildPrintersPersistPayload([moon], [], moon.id);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/Carbon/);
+    expect(result.error).toMatch(/host/i);
+  });
+
+  it("printersUiAfterPersist keeps incomplete drafts beside stored rows", () => {
+    const stored = [{ ...defaultPrinterConfig("moonraker"), name: "Saved", host: "1.1.1.1" }];
+    const draft = defaultPrinterConfig("bambuLan");
+    const normalizedUi = [stored[0]!, draft];
+    const toPersist = [stored[0]!];
+    const ui = printersUiAfterPersist(stored, normalizedUi, toPersist);
+    expect(ui).toHaveLength(2);
+    expect(ui[1]?.id).toBe(draft.id);
   });
   it("requires Bambu serial numbers", () => {
     const printer = defaultPrinterConfig("bambuLan");

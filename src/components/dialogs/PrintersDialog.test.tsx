@@ -181,4 +181,66 @@ describe("PrintersDialog", () => {
     await waitFor(() => expect(calls.setError).toHaveBeenCalled());
     expect(setPrinters).not.toHaveBeenCalled();
   });
+
+  it("does not test connection when persist validation fails", async () => {
+    listPrinters.mockResolvedValue([]);
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Moonraker/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(calls.setError).toHaveBeenCalled());
+    expect(testPrinterConnection).not.toHaveBeenCalled();
+  });
+
+  it("saves and tests the selected printer while an incomplete Bambu draft exists", async () => {
+    listPrinters.mockResolvedValue([]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    testPrinterConnection.mockResolvedValue({ ok: true, message: "ok" });
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Bambu A1/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add Moonraker/i }));
+    const hostInput = screen.getAllByLabelText(/Host or IP/i).at(-1)!;
+    fireEvent.change(hostInput, { target: { value: "10.0.0.7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPrinters).toHaveBeenCalled());
+    const savedRows = setPrinters.mock.calls.at(-1)?.[0] ?? [];
+    expect(savedRows).toHaveLength(1);
+    expect(savedRows[0]?.host).toBe("10.0.0.7");
+    expect(calls.setError).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(testPrinterConnection).toHaveBeenCalled());
+  });
+
+  it("removes an unsaved draft without persisting or validation errors", async () => {
+    listPrinters.mockResolvedValue([]);
+    const { model, calls } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Bambu A1/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add Moonraker/i }));
+    fireEvent.change(screen.getByLabelText(/Host or IP/i), { target: { value: "10.0.0.7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByText("Centauri Carbon")).toBeNull());
+    expect(setPrinters).not.toHaveBeenCalled();
+    expect(calls.setError).not.toHaveBeenCalled();
+  });
+
+  it("normalizes pasted host URLs on save", async () => {
+    listPrinters.mockResolvedValue([]);
+    setPrinters.mockImplementation(async (rows) => rows);
+    const { model } = app();
+    render(<PrintersDialog app={model} />);
+    await waitFor(() => expect(listPrinters).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /Add Moonraker/i }));
+    fireEvent.change(screen.getByLabelText(/Host or IP/i), {
+      target: { value: "http://ecc.carbon2/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPrinters).toHaveBeenCalled());
+    const savedRows = setPrinters.mock.calls.at(-1)?.[0] ?? [];
+    expect(savedRows[0]?.host).toBe("ecc.carbon2");
+  });
 });
