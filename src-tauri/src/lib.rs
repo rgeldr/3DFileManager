@@ -197,7 +197,8 @@ pub fn run() {
             set_printer_secret,
             clear_printer_secret,
             test_printer_connection,
-            printer_snapshots
+            printer_snapshots,
+            get_print_queue_board
         ])
         .build(tauri::generate_context!())
         .expect("error while running 3D File Library")

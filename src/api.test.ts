@@ -121,6 +121,7 @@ const sampleArgs: Record<string, unknown[]> = {
   clearPrinterSecret: ["p1"],
   testPrinterConnection: ["p1"],
   printerSnapshots: [],
+  getPrintQueueBoard: [],
 };
 
 describe("api command contract", () => {

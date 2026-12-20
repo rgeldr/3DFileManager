@@ -88,6 +88,7 @@ export interface Actions {
   openExternalPrograms: () => void;
   openMcpServer: () => void;
   openPrinters: () => void;
+  openPrintQueue: () => void;
   setDownloadsFolder: () => void;
   openNewWindow: () => void;
 }

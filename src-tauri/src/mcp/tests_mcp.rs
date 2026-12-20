@@ -80,6 +80,9 @@ fn json_rpc_initialize_tools_list_and_unknown_method() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert!(names.contains(&"search_files"));
+    assert!(names.contains(&"set_print_status"));
+    assert!(names.contains(&"log_print_event"));
+    assert!(names.contains(&"list_print_events"));
     let unknown = r#"{"jsonrpc":"2.0","id":3,"method":"nope","params":{}}"#;
     let err: Value = serde_json::from_str(&handle_json_rpc(&host, unknown)).unwrap();
     assert_eq!(err["error"]["code"], -32601);
@@ -289,5 +292,92 @@ fn get_file_by_stored_relpath_works_when_disk_file_is_missing() {
         .call_tool("get_file", json!({ "stored_relpath": "gone.stl" }))
         .unwrap();
     assert_eq!(file["id"], id);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn mcp_print_tools_match_catalog_work_and_search_print_filter() {
+    let (dir, db) = scratch_db("mcp-print");
+    let root = dir.join("library");
+    let want = db.insert_file("want.stl", "want.stl", "stl", 1, "sha-want", 1, None, None).unwrap();
+    let other = db.insert_file("other.stl", "other.stl", "stl", 1, "sha-other", 1, None, None).unwrap();
+    std::fs::write(root.join("want.stl"), b"x").unwrap();
+    std::fs::write(root.join("other.stl"), b"y").unwrap();
+    crate::set_print_status_work(&db, other, "want".into()).unwrap();
+    let host = host_with_library(db);
+    host.call_tool("set_print_status", json!({ "id": want, "status": "printing" }))
+        .unwrap();
+    let logged = host
+        .call_tool(
+            "log_print_event",
+            json!({
+                "id": want,
+                "outcome": "cancelled",
+                "printed_at": 40,
+                "quantity": 1,
+                "material": "PETG",
+                "printer": "A1",
+                "duration_secs": 12
+            }),
+        )
+        .unwrap();
+    assert!(logged["id"].as_i64().unwrap() > 0);
+    let file = host.call_tool("get_file", json!({ "id": want })).unwrap();
+    assert_eq!(file["printStatus"], "queued");
+    let events = host
+        .call_tool("list_print_events", json!({ "id": want }))
+        .unwrap();
+    assert_eq!(events["events"].as_array().unwrap().len(), 1);
+    assert_eq!(events["events"][0]["durationSecs"], 12);
+    assert!(super::tools::mcp_now() > 0);
+    host.call_tool(
+        "log_print_event",
+        json!({ "id": want, "outcome": "printed", "quantity": 2 }),
+    )
+    .unwrap();
+    let printed = host.call_tool("get_file", json!({ "id": want })).unwrap();
+    assert_eq!(printed["printStatus"], "printed");
+    assert_eq!(printed["printCount"], 2);
+    let search = host
+        .call_tool("search_files", json!({ "print_filter": "ever-printed" }))
+        .unwrap();
+    let ids: Vec<i64> = search["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![want]);
+    let queued = host
+        .call_tool("search_files", json!({ "print_filter": "queued" }))
+        .unwrap();
+    assert!(queued["files"].as_array().unwrap().is_empty());
+    let never = host
+        .call_tool("search_files", json!({ "print_filter": "never-printed" }))
+        .unwrap();
+    let never_ids: Vec<i64> = never["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(never_ids, vec![other]);
+    let wanted = host
+        .call_tool("search_files", json!({ "print_filter": "want" }))
+        .unwrap();
+    assert_eq!(wanted["files"][0]["id"], other);
+    assert_eq!(wanted["files"][0]["printStatus"], "want");
+    assert!(host
+        .call_tool("search_files", json!({ "print_filter": "nope" }))
+        .is_err());
+    assert!(host
+        .call_tool("set_print_status", json!({ "id": want, "status": "nope" }))
+        .is_err());
+    drop(host);
+    let db = crate::db::open(&dir).unwrap();
+    crate::set_print_status_work(&db, want, "failed".into()).unwrap();
+    assert_eq!(db.catalog_file_by_id(want).unwrap().unwrap().print_status, "failed");
+    let work_events = crate::list_print_events_work(&db, want).unwrap();
+    assert_eq!(work_events.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }

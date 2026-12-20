@@ -51,6 +51,7 @@ export function useLibrary() {
   const [printFilter, setPrintFilter] = useState("all");
   const [printLogTarget, setPrintLogTarget] = useState<{ fileIds: number[]; name: string } | null>(null);
   const [printStatusTarget, setPrintStatusTarget] = useState<{ fileIds: number[]; name: string } | null>(null);
+  const [printQueueOpen, setPrintQueueOpen] = useState(false);
   const [typeCounts, setTypeCounts] = useState<TypeCount[]>(() => mergeTypeCounts([]));
   const [tagMatch, setTagMatch] = useState<TagMatchMode>("any");
   const [sort, setSort] = useState<LibrarySort>({ field: "name", direction: "asc" });
@@ -128,6 +129,7 @@ export function useLibrary() {
     openExternalPrograms: () => undefined,
     openMcpServer: () => undefined,
     openPrinters: () => undefined,
+    openPrintQueue: () => undefined,
     setDownloadsFolder: () => undefined,
     openNewWindow: () => undefined,
   });
@@ -562,7 +564,7 @@ export function useLibrary() {
   }, []);
 
   const dialogOpen = Boolean(
-    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure || printLogTarget || printStatusTarget,
+    busy || progress || summary || namePrompt || deleteConfirm || deleteTreeConfirm || missingOpen || error || diskDialog || aboutOpen || tagColorOpen || externalProgramsOpen || mcpOpen || printersOpen || creatorTarget || dragFailure || printLogTarget || printStatusTarget || printQueueOpen,
   );
   const dialogBlockRef = useRef(false);
   dialogBlockRef.current = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
@@ -612,7 +614,7 @@ export function useLibrary() {
   const model = {
     theme, setTheme, ready, setReady, settings, setSettings, folders, setFolders, files, setFiles, listTruncated,
     browse, setBrowse, query, setQuery, creator, setCreator, selectedTagIds, setSelectedTagIds,
-    selectedTypeIds, setSelectedTypeIds, printFilter, setPrintFilter, printLogTarget, setPrintLogTarget, printStatusTarget, setPrintStatusTarget, typeCounts, setTypeCounts,
+    selectedTypeIds, setSelectedTypeIds, printFilter, setPrintFilter, printLogTarget, setPrintLogTarget, printStatusTarget, setPrintStatusTarget, printQueueOpen, setPrintQueueOpen, typeCounts, setTypeCounts,
     tagMatch, setTagMatch, sort, setSort, creators, setCreators, creatorOptions, setCreatorOptions, tags, setTags, tagCounts,
     selected, setSelected, missingCount, setMissingCount,
     missingOpen, setMissingOpen, missingFiles, setMissingFiles, chosenRoot, setChosenRoot,

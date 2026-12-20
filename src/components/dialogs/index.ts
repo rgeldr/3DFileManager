@@ -9,6 +9,7 @@ export { McpServerDialog, buildMcpClipboardText } from "./McpServerDialog";
 export { PrintLogDialog } from "./PrintLogDialog";
 export { PrintStatusDialog } from "./PrintStatusDialog";
 export { PrintersDialog } from "./PrintersDialog";
+export { PrintQueueDialog } from "./PrintQueueDialog";
 export { DragFailureDialog } from "./DragFailureDialog";
 export { NamePromptDialog } from "./NamePromptDialog";
 export { DeleteFolderDialog } from "./DeleteFolderDialog";

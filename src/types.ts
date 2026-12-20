@@ -188,6 +188,21 @@ export interface FileRow {
   lastPrintedAt: number | null;
 }
 
+export interface PrintQueueCard {
+  id: number;
+  sortName: string;
+  printStatus: string;
+  printCount: number;
+}
+
+export interface PrintQueueBoard {
+  want: PrintQueueCard[];
+  queued: PrintQueueCard[];
+  printing: PrintQueueCard[];
+  printed: PrintQueueCard[];
+  failed: PrintQueueCard[];
+}
+
 export interface PrintEventRow {
   id: number;
   fileId: number;
