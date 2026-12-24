@@ -122,6 +122,17 @@ const sampleArgs: Record<string, unknown[]> = {
   testPrinterConnection: ["p1"],
   printerSnapshots: [],
   getPrintQueueBoard: [],
+  getLanShareStatus: [],
+  setLanShareEnabled: [true],
+  setLanPort: [17341],
+  discoverLanHosts: [],
+  allowLanPair: ["pair-1"],
+  denyLanPair: ["pair-1"],
+  forgetLanClient: ["client-1"],
+  listLanClients: [],
+  connectLanLibrary: ["192.168.1.2", 17341, "HOST"],
+  disconnectLanLibrary: [],
+  clearRemoteCache: [],
 };
 
 describe("api command contract", () => {

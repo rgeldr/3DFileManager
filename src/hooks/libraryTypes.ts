@@ -87,6 +87,9 @@ export interface Actions {
   openTagColors: () => void;
   openExternalPrograms: () => void;
   openMcpServer: () => void;
+  openLanShare: () => void;
+  openLanConnect: () => void;
+  disconnectLanLibrary: () => void;
   openPrinters: () => void;
   openPrintQueue: () => void;
   setDownloadsFolder: () => void;

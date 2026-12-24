@@ -183,8 +183,14 @@ async fn library_stats(app: AppHandle) -> Result<db::LibraryStats, String> {
 #[tauri::command]
 async fn bootstrap(app: AppHandle) -> Result<db::Bootstrap, String> {
     let db = app.state::<AppState>().db.clone();
+    let remote = app.state::<AppState>().remote.clone();
     off_ui("bootstrap", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
+        if let Ok(guard) = remote.lock() {
+            if let Some(client) = guard.as_ref() {
+                return crate::lan::session::bootstrap_remote(&db, client);
+            }
+        }
         bootstrap_work(&db)
     })
     .await

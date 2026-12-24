@@ -41,7 +41,7 @@ pub(crate) fn recycle_and_drop_files(
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ListFilesArgs {
+pub(crate) struct ListFilesArgs {
     folder: String,
     folder_id: Option<i64>,
     query: String,
@@ -243,8 +243,28 @@ pub(crate) fn set_tag_color_work(db: &AppDb, id: i64, color: Option<&str>) -> Re
 #[tauri::command]
 async fn list_files(app: AppHandle, args: ListFilesArgs) -> Result<Vec<db::FileRow>, String> {
     let db = app.state::<AppState>().db.clone();
+    let remote = app.state::<AppState>().remote.clone();
+    let data_dir = data_dir();
     off_ui("list_files", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
+        if let Ok(guard) = remote.lock() {
+            if let Some(client) = guard.as_ref() {
+                let query = crate::lan::session::list_files_query(&args);
+                let mut rows = client.list_files_json(&query)?;
+                crate::lan::session::rewrite_remote_rows(&data_dir, &mut rows);
+                for row in &rows {
+                    if row.sha256.is_empty() {
+                        continue;
+                    }
+                    let dest = crate::lan::cache::thumb_path(&data_dir, &row.sha256);
+                    if dest.is_file() {
+                        continue;
+                    }
+                    let _ = client.fetch_thumb(&row.sha256, &dest);
+                }
+                return Ok(rows);
+            }
+        }
         list_files_work(&db, &args)
     })
     .await
@@ -423,6 +443,29 @@ async fn update_file(
     folder_id: Option<i64>,
 ) -> Result<DiskOutcome, String> {
     let source = window.label().to_string();
+    if let Ok(guard) = app.state::<AppState>().remote.lock() {
+        if let Some(client) = guard.clone() {
+            let creator = creator.clone();
+            let notes = notes.clone();
+            let sort_name = sort_name.clone();
+            let result = off_ui("update_file_remote", move || {
+                let row = client.get_file(id)?;
+                if !crate::lan::remote::remote_update_allowed(
+                    &row.sort_name,
+                    &sort_name,
+                    row.folder_id,
+                    folder_id,
+                ) {
+                    return Err(crate::lan::remote::REMOTE_RENAME_MESSAGE.into());
+                }
+                client.patch_meta(id, Some(&creator), Some(&notes))?;
+                Ok(DiskOutcome { cancelled: false })
+            })
+            .await?;
+            emit_library_changed(&app, LibraryChangeKind::Files, &source);
+            return Ok(result);
+        }
+    }
     let _timer = CommandTimer::start("update_file");
     let result = block_on_disk(&app, move |db, cancel, handle| {
         let cancelled = update_file_work(
@@ -445,6 +488,7 @@ async fn update_file(
 #[tauri::command]
 async fn rename_file(app: AppHandle, window: WebviewWindow, id: i64, name: String) -> Result<DiskOutcome, String> {
     let source = window.label().to_string();
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let _timer = CommandTimer::start("rename_file");
     let result = block_on_disk(&app, move |db, _cancel, _handle| {
         rename_file_work(db, id, &name)?;
@@ -458,6 +502,11 @@ async fn rename_file(app: AppHandle, window: WebviewWindow, id: i64, name: Strin
 #[tauri::command]
 async fn set_tags(app: AppHandle, window: WebviewWindow, id: i64, tags: Vec<String>) -> Result<(), String> {
     let source = window.label().to_string();
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        off_ui("set_tags_remote", move || client.set_tags(id, &tags)).await?;
+        emit_library_changed(&app, LibraryChangeKind::Tags, &source);
+        return Ok(());
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("set_tags", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -513,6 +562,14 @@ async fn apply_bulk_meta(
     tags: Option<Vec<String>>,
 ) -> Result<(), String> {
     let source = window.label().to_string();
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        off_ui("apply_bulk_meta_remote", move || {
+            client.apply_bulk_meta(&ids, creator.as_deref(), tags.as_deref())
+        })
+        .await?;
+        emit_library_changed(&app, LibraryChangeKind::Tags, &source);
+        return Ok(());
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("apply_bulk_meta", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -576,6 +633,9 @@ async fn list_creators(app: AppHandle, args: ListCreatorsArgs) -> Result<Vec<Str
 
 #[tauri::command]
 async fn list_tags(app: AppHandle) -> Result<Vec<String>, String> {
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        return off_ui("list_tags_remote", move || client.list_tags()).await;
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("list_tags", move || {
         let db = db.lock().map_err(|e| e.to_string())?;

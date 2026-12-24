@@ -37,6 +37,37 @@ pub(crate) fn import_progress_event_payload(progress: &import::ImportProgress) -
     })
 }
 
+pub(crate) fn remote_import_paths(
+    client: &crate::lan::client::LanHttpClient,
+    paths: &[String],
+    folder_id: Option<i64>,
+) -> Result<import::ImportSummary, String> {
+    use crate::lan::batches::DeclaredUploadFile;
+    use std::path::Path;
+    let mut files = Vec::new();
+    for path in paths {
+        let p = Path::new(path);
+        let rel = p
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| format!("Unsupported path: {path}"))?;
+        let bytes = std::fs::metadata(p).map_err(|e| e.to_string())?.len();
+        crate::lan::staging::validate_declared_bytes(bytes)?;
+        files.push(DeclaredUploadFile {
+            relative_path: rel.to_string(),
+            total_bytes: bytes,
+        });
+    }
+    let batch = client.start_import(folder_id, files)?;
+    for path in paths {
+        let p = Path::new(path);
+        let rel = p.file_name().and_then(|name| name.to_str()).unwrap_or("");
+        let data = std::fs::read(p).map_err(|e| e.to_string())?;
+        client.put_import_file(&batch, rel, &data)?;
+    }
+    client.finish_import(&batch)
+}
+
 pub(crate) fn record_import_recycle_targets(
     paths: &Mutex<Vec<String>>,
     roots: &Mutex<Vec<String>>,
@@ -58,6 +89,11 @@ async fn import_paths(
     folder_id: Option<i64>,
 ) -> Result<import::ImportSummary, String> {
     let source = window.label().to_string();
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        let summary = off_ui("import_paths_remote", move || remote_import_paths(&client, &paths, folder_id)).await?;
+        emit_library_changed(&app, crate::library_events::LibraryChangeKind::All, &source);
+        return Ok(summary);
+    }
     let _timer = CommandTimer::start("import_paths");
     let _guard = acquire_disk(&app)?;
     let db = app.state::<AppState>().db.clone();

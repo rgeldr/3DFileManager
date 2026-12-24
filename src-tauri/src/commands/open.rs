@@ -177,6 +177,32 @@ pub(crate) fn reveal_folder_path(db: &AppDb, folder_id: Option<i64>) -> Result<P
 #[tauri::command]
 async fn prepare_drag_paths(app: AppHandle, ids: Vec<i64>, icon_path: String) -> drag_out::PreparedDrag {
     let _timer = CommandTimer::start("prepare_drag_paths");
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        let data_dir = data_dir();
+        let prepared = tauri::async_runtime::spawn_blocking(move || {
+            let mut sources = Vec::new();
+            for id in ids {
+                let row = match client.get_file(id) {
+                    Ok(row) => row,
+                    Err(_) => return prepared_drag_when_db_busy(),
+                };
+                let path = match crate::lan::session::ensure_cached_content(&data_dir, &client, id) {
+                    Ok(path) => path,
+                    Err(_) => return prepared_drag_when_db_busy(),
+                };
+                sources.push(drag_out::DragSource {
+                    path: path.to_string_lossy().to_string(),
+                    file_name: row.original_name,
+                    ext: row.ext,
+                });
+            }
+            drag_out::prepare_drag_paths(&sources, &icon_path)
+        })
+        .await
+        .unwrap_or_else(|err| prepared_drag_from_worker_error(err));
+        let _ = write_debug_log(drag_out::drag_log_line(&prepared.paths));
+        return prepared;
+    }
     let db = app.state::<AppState>().db.clone();
     let prepared = tauri::async_runtime::spawn_blocking(move || {
         let Ok(db) = db.lock() else {
@@ -341,6 +367,19 @@ async fn open_in_program(app: AppHandle, file_id: i64, program_id: String) -> Re
 
 #[tauri::command]
 async fn open_in_default_app(app: AppHandle, file_id: i64) -> Result<(), String> {
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        let data_dir = data_dir();
+        let opener = app.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            let path = crate::lan::session::ensure_cached_content(&data_dir, &client, file_id)?;
+            opener
+                .opener()
+                .open_path(path.to_string_lossy().to_string(), None::<&str>)
+                .map_err(|err| err.to_string())
+        })
+        .await
+        .map_err(|err| err.to_string())?;
+    }
     let db = app.state::<AppState>().db.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let path = {
@@ -389,6 +428,9 @@ async fn reveal_folder(app: AppHandle, folder_id: Option<i64>) -> Result<(), Str
 
 #[tauri::command]
 async fn text_preview(app: AppHandle, file_id: i64) -> Result<String, String> {
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        return off_ui("text_preview_remote", move || client.text_preview(file_id)).await;
+    }
     let db = app.state::<AppState>().db.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let db = db.lock().map_err(|err| err.to_string())?;

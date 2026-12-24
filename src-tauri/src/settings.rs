@@ -41,6 +41,14 @@ fn default_mcp_port() -> u16 {
     17340
 }
 
+fn default_enable_lan_share() -> bool {
+    false
+}
+
+fn default_lan_port() -> u16 {
+    17341
+}
+
 fn default_details_columns() -> DetailsColumns {
     DetailsColumns {
         name: 240,
@@ -91,6 +99,20 @@ pub struct Settings {
     pub enable_mcp_server: bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_port: u16,
+    #[serde(default = "default_enable_lan_share")]
+    pub enable_lan_share: bool,
+    #[serde(default = "default_lan_port")]
+    pub lan_port: u16,
+    #[serde(default)]
+    pub remote_library: Option<RemoteLibraryConnection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteLibraryConnection {
+    pub host: String,
+    pub port: u16,
+    pub display_name: String,
 }
 
 impl Default for Settings {
@@ -111,6 +133,9 @@ impl Default for Settings {
             downloads_folder: None,
             enable_mcp_server: default_enable_mcp_server(),
             mcp_port: default_mcp_port(),
+            enable_lan_share: default_enable_lan_share(),
+            lan_port: default_lan_port(),
+            remote_library: None,
         }
     }
 }
@@ -118,6 +143,13 @@ impl Default for Settings {
 pub fn validate_mcp_port(port: u16) -> Result<(), String> {
     if port == 0 {
         return Err("MCP port must be between 1 and 65535.".into());
+    }
+    Ok(())
+}
+
+pub fn validate_lan_port(port: u16) -> Result<(), String> {
+    if port == 0 {
+        return Err("LAN port must be between 1 and 65535.".into());
     }
     Ok(())
 }
@@ -256,6 +288,14 @@ mod tests {
         assert!(!default_enable_mcp_server());
         assert!(!Settings::default().enable_mcp_server);
         assert_eq!(Settings::default().mcp_port, 17340);
+    }
+
+    #[test]
+    fn lan_settings_default_off_and_validate_port() {
+        assert!(!Settings::default().enable_lan_share);
+        assert_eq!(Settings::default().lan_port, 17341);
+        assert!(validate_lan_port(17341).is_ok());
+        assert!(validate_lan_port(0).is_err());
     }
 
     #[test]

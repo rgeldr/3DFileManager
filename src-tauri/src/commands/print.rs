@@ -40,6 +40,11 @@ pub(crate) fn get_print_queue_board_work(db: &AppDb) -> Result<db::PrintQueueBoa
 #[tauri::command]
 async fn set_print_status(app: AppHandle, window: WebviewWindow, file_id: i64, status: String) -> Result<(), String> {
     let source = window.label().to_string();
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        off_ui("set_print_status_remote", move || client.set_print_status(file_id, &status)).await?;
+        emit_library_changed(&app, LibraryChangeKind::Files, &source);
+        return Ok(());
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("set_print_status", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -64,6 +69,23 @@ async fn log_print_event(
     duration_secs: Option<i64>,
 ) -> Result<i64, String> {
     let source = window.label().to_string();
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        let id = off_ui("log_print_event_remote", move || {
+            client.log_print_event(
+                file_id,
+                printed_at,
+                &outcome,
+                quantity,
+                &notes,
+                &material,
+                &printer,
+                duration_secs,
+            )
+        })
+        .await?;
+        emit_library_changed(&app, LibraryChangeKind::Files, &source);
+        return Ok(id);
+    }
     let db = app.state::<AppState>().db.clone();
     let id = off_ui("log_print_event", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -86,6 +108,9 @@ async fn log_print_event(
 
 #[tauri::command]
 async fn get_print_queue_board(app: AppHandle) -> Result<db::PrintQueueBoard, String> {
+    if let Some(client) = crate::lan::session::remote_client(app.state::<AppState>()) {
+        return off_ui("get_print_queue_board_remote", move || client.get_print_queue()).await;
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("get_print_queue_board", move || {
         let db = db.lock().map_err(|e| e.to_string())?;

@@ -84,6 +84,9 @@ export function useSessionEffects(s: {
   setTagColorOpen: (open: boolean) => void;
   setExternalProgramsOpen: (open: boolean) => void;
   setMcpOpen: (open: boolean) => void;
+  setLanShareOpen: (open: boolean) => void;
+  setLanConnectOpen: (open: boolean) => void;
+  reloadTree: () => Promise<import("../types").FolderRow[]>;
   setPrintersOpen: (open: boolean) => void;
   setPrintQueueOpen: (open: boolean) => void;
   applyDownloadsFolder: (path: string | null) => Promise<void>;
@@ -98,7 +101,7 @@ export function useSessionEffects(s: {
     browse, query, creator, selectedTagIds, selectedTypeIds, printFilter, tagMatch, sort, setPreviewIconsEnabled, aboutOpen, setAboutVersion,
     setAboutVersionFailed, creatorTarget, setCreatorFileCount, includeSubfolders, fileMenu, setFileMenu,
     folderTagTarget, setFolderTagFileCount, diskProgress, setDiskDialog, toastTimer, actions, runDiskOp,
-    runImport, setAboutOpen, setTagColorOpen, setExternalProgramsOpen, setMcpOpen, setPrintersOpen, setPrintQueueOpen, applyDownloadsFolder,
+    runImport, setAboutOpen, setTagColorOpen, setExternalProgramsOpen, setMcpOpen, setLanShareOpen, setLanConnectOpen, reloadTree, setPrintersOpen, setPrintQueueOpen, applyDownloadsFolder,
     libraryBusy, setBusy, setImporting,
   } = s;
   useEffect(() => {
@@ -228,6 +231,11 @@ export function useSessionEffects(s: {
       openTagColors: () => setTagColorOpen(true),
       openExternalPrograms: () => setExternalProgramsOpen(true),
       openMcpServer: () => setMcpOpen(true),
+      openLanShare: () => setLanShareOpen(true),
+      openLanConnect: () => setLanConnectOpen(true),
+      disconnectLanLibrary: () => {
+        void api.disconnectLanLibrary().then(() => reloadTree()).catch((err) => setError(String(err)));
+      },
       openPrinters: () => setPrintersOpen(true),
       openPrintQueue: () => setPrintQueueOpen(true),
       setDownloadsFolder: () => {
@@ -239,7 +247,7 @@ export function useSessionEffects(s: {
         void api.openNewWindow().catch((err) => setError(String(err)));
       },
     };
-  }, [applyDownloadsFolder, refreshLists, runDiskOp, runImport, setTheme]);
+  }, [applyDownloadsFolder, refreshLists, reloadTree, runDiskOp, runImport, setError, setTheme]);
 
   useEffect(() => {
     return () => {
