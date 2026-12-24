@@ -1,7 +1,7 @@
 {
   "name": "3d-file-library",
   "private": true,
-  "version": "26.12.4",
+  "version": "26.12.5",
   "license": "MIT",
   "type": "module",
   "scripts": {
