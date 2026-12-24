@@ -71,6 +71,7 @@ fn linux_ip_output() -> String {
         .unwrap_or_default()
 }
 
+#[cfg(any(test, not(windows)))]
 pub fn parse_ip_addr_output(text: &str) -> Vec<AdapterAddress> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -119,6 +120,7 @@ fn ipconfig_output() -> String {
         .unwrap_or_default()
 }
 
+#[cfg(any(test, windows))]
 pub fn parse_ipconfig_output(text: &str) -> Vec<AdapterAddress> {
     let mut out = Vec::new();
     let mut current_kind = AdapterKind::Ethernet;
