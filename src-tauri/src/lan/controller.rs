@@ -10,7 +10,6 @@ use crate::settings::{self, Settings};
 use super::adapters;
 use super::auth;
 use super::clients::{self, PairedClient};
-use super::constants::DEFAULT_LAN_PORT;
 use super::discovery::DiscoveryBeacon;
 use super::host::LanHost;
 use super::pairing::PairingState;
@@ -57,6 +56,7 @@ pub struct LanController {
     db: Arc<Mutex<AppDb>>,
     data_dir: PathBuf,
     app: Mutex<Option<AppHandle>>,
+    disk_running: Arc<std::sync::atomic::AtomicBool>,
 }
 
 struct LanInner {
@@ -80,6 +80,7 @@ impl LanController {
             db,
             data_dir,
             app: Mutex::new(None),
+            disk_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -181,6 +182,8 @@ impl LanController {
             data_dir: self.data_dir.clone(),
             clients: inner.clients.clone(),
             pairing: inner.pairing.clone(),
+            allow_loopback: false,
+            disk_running: self.disk_running.clone(),
         };
         match serve_lan(host, settings.lan_port) {
             Ok(server) => {
@@ -211,7 +214,7 @@ impl LanController {
     }
 
     pub fn allow_pair(&self, request_id: &str) -> Result<(), String> {
-        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;
+        let inner = self.inner.lock().map_err(|e| e.to_string())?;
         let mut pairing = inner.pairing.lock().map_err(|e| e.to_string())?;
         let pending = pairing
             .pending_for_ui(LanHost::now_secs())
@@ -242,7 +245,7 @@ impl LanController {
     }
 
     pub fn forget_client(&self, client_id: &str) -> Result<(), String> {
-        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;
+        let inner = self.inner.lock().map_err(|e| e.to_string())?;
         let mut loaded = clients::load_clients(&self.data_dir)?;
         if !clients::revoke_client(&mut loaded, client_id) {
             return Err("Unknown paired client.".into());

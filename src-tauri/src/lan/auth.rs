@@ -1,18 +1,12 @@
+use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-static TOKEN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub fn generate_token() -> String {
-    let mut hasher = Sha256::new();
-    if let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) {
-        hasher.update(now.as_nanos().to_le_bytes());
-    }
-    hasher.update(std::process::id().to_le_bytes());
-    hasher.update(TOKEN_COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    let digest = hasher.finalize();
-    format!("{digest:x}")
+    let mut bytes = [0u8; 32];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("CSPRNG unavailable");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn hash_token(token: &str) -> String {

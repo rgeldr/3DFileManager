@@ -29,6 +29,9 @@ vi.mock("../api", () => ({
         downloadsFolder: null,
         enableMcpServer: false,
         mcpPort: 17340,
+      enableLanShare: false,
+      lanPort: 17341,
+      remoteLibrary: null,
       },
       folders: [],
       missingCount: 0,
@@ -83,6 +86,9 @@ const settings: Settings = {
   downloadsFolder: null,
   enableMcpServer: false,
   mcpPort: 17340,
+  enableLanShare: false,
+  lanPort: 17341,
+  remoteLibrary: null,
 };
 
 const actions: Actions = {
@@ -103,6 +109,9 @@ const actions: Actions = {
   openNewWindow: () => undefined,
   openMcpServer: () => undefined,
   openPrintQueue: () => undefined,
+  openLanShare: () => undefined,
+  openLanConnect: () => undefined,
+  disconnectLanLibrary: () => undefined,
 };
 
 describe("useLibraryEffects", () => {
@@ -179,6 +188,9 @@ describe("useLibraryEffects", () => {
         setTagColorOpen: () => undefined,
         setExternalProgramsOpen: () => undefined,
         setMcpOpen: () => undefined,
+        setLanShareOpen: () => undefined,
+        setLanConnectOpen: () => undefined,
+        reloadTree: async () => [],
         setPrintersOpen: () => undefined,
         setPrintQueueOpen: () => undefined,
         applyDownloadsFolder: async () => undefined,

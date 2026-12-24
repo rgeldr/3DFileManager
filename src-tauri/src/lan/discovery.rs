@@ -34,13 +34,12 @@ pub fn start_beacon(hostname: String, port: u16) -> Result<DiscoveryBeacon, Stri
             return;
         };
         sock.set_broadcast(true).ok();
-        let message = format!("{DISCOVERY_MAGIC}|{hostname}|{port}");
-        let payload = message.as_bytes();
+        let payload = beacon_payload(&hostname, port);
         while !stop_flag.load(Ordering::SeqCst) {
             for (ip, _) in super::adapters::list_share_addresses() {
-                let _ = sock.send_to(payload, (ip, DISCOVERY_PORT));
+                let _ = sock.send_to(&payload, (ip, DISCOVERY_PORT));
                 let broadcast = Ipv4Addr::new(255, 255, 255, 255);
-                let _ = sock.send_to(payload, (broadcast, DISCOVERY_PORT));
+                let _ = sock.send_to(&payload, (broadcast, DISCOVERY_PORT));
             }
             thread::sleep(Duration::from_secs(2));
         }
@@ -57,6 +56,24 @@ pub struct DiscoveredHost {
     pub name: String,
     pub host: String,
     pub port: u16,
+}
+
+pub fn beacon_payload(hostname: &str, port: u16) -> Vec<u8> {
+    format!("{DISCOVERY_MAGIC}|{hostname}|{port}").into_bytes()
+}
+
+pub fn source_allowed(source: Ipv4Addr, has_vpn_adapter: bool) -> bool {
+    match super::addr::classify_ipv4(source) {
+        super::addr::AddressPolicy::AllowedPrivate => true,
+        super::addr::AddressPolicy::AllowedCgnatVpnOnly => has_vpn_adapter,
+        super::addr::AddressPolicy::Rejected => false,
+    }
+}
+
+pub fn local_has_vpn_adapter() -> bool {
+    super::adapters::list_adapter_addresses()
+        .iter()
+        .any(|row| row.kind == super::addr::AdapterKind::Vpn)
 }
 
 pub fn parse_beacon(data: &[u8], source: Ipv4Addr) -> Option<DiscoveredHost> {
@@ -93,8 +110,11 @@ pub fn listen_once(timeout: Duration) -> Result<Vec<DiscoveredHost>, String> {
                         v4
                     }
                 };
+                if !source_allowed(ip, local_has_vpn_adapter()) {
+                    continue;
+                }
                 if let Some(host) = parse_beacon(&buf[..len], ip) {
-                    if !hosts.iter().any(|h| h.host == host.host && h.port == host.port) {
+                    if !hosts.iter().any(|h: &DiscoveredHost| h.host == host.host && h.port == host.port) {
                         hosts.push(host);
                     }
                 }

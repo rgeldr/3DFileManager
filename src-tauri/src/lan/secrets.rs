@@ -1,4 +1,4 @@
-use crate::printers::secret::{SecretStore, PRINTER_SECRET_SERVICE};
+use crate::printers::{SecretStore, PRINTER_SECRET_SERVICE};
 
 #[derive(Clone)]
 pub struct LanSecretStore<S: SecretStore + Clone> {
@@ -32,5 +32,3 @@ impl<S: SecretStore + Clone> LanSecretStore<S> {
             .delete(PRINTER_SECRET_SERVICE, &Self::account_for(host, port))
     }
 }
-
-pub type DefaultLanSecrets = LanSecretStore<crate::printers::OsSecretStore>;

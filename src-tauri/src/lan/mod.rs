@@ -24,3 +24,5 @@ pub use secrets::LanSecretStore;
 
 #[cfg(test)]
 mod tests_lan;
+#[cfg(test)]
+mod tests_lan_helpers;

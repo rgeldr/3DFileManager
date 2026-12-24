@@ -1,13 +1,12 @@
 use std::time::Duration;
 
-use super::runtime::AppState;
 use crate::lan::{
     client::LanHttpClient,
     discovery,
     session,
     LanSecretStore,
 };
-use crate::settings::{self, RemoteLibraryConnection, Settings};
+use crate::settings::RemoteLibraryConnection;
 
 pub(crate) fn get_lan_share_status_work(
     db: &crate::db::AppDb,
@@ -25,6 +24,14 @@ pub(crate) fn set_lan_share_enabled_work(
     let mut settings = db.settings();
     if enabled && settings.library_root.is_none() {
         return Err("Set a library folder on this PC before sharing.".into());
+    }
+    if enabled {
+        if let Some(root) = settings.library_root.as_ref() {
+            let root_path = std::path::Path::new(root);
+            if root_path.starts_with(&db.data_dir) {
+                return Err("The library folder cannot be inside the app data folder while sharing.".into());
+            }
+        }
     }
     settings.enable_lan_share = enabled;
     db.save_settings(&settings)?;
@@ -57,7 +64,11 @@ pub(crate) fn connect_lan_library_work(
     display_name: String,
 ) -> Result<crate::db::Bootstrap, String> {
     settings::validate_lan_port(port)?;
-    LanHttpClient::validate_connect_target(&host)?;
+    let parsed = crate::lan::addr::parse_ipv4_only(&host)?;
+    LanHttpClient::validate_connect_target_on_adapter(
+        &host,
+        crate::lan::adapters::route_adapter_kind(parsed),
+    )?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
     if db.settings().enable_lan_share {
         return Err("Turn off library sharing on this PC before connecting to another.".into());
@@ -144,10 +155,10 @@ pub(crate) fn clear_remote_cache_work(data_dir: &std::path::Path) -> Result<(), 
 
 #[tauri::command]
 async fn get_lan_share_status(app: tauri::AppHandle) -> Result<crate::lan::LanShareStatus, String> {
-    let state = app.state::<AppState>();
-    let controller = state.lan.clone();
+    let controller = app.state::<AppState>().lan.clone();
+    let db = app.state::<AppState>().db.clone();
     off_ui("get_lan_share_status", move || {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = db.lock().map_err(|e| e.to_string())?;
         Ok(get_lan_share_status_work(&db, &controller))
     })
     .await
@@ -155,10 +166,10 @@ async fn get_lan_share_status(app: tauri::AppHandle) -> Result<crate::lan::LanSh
 
 #[tauri::command]
 async fn set_lan_share_enabled(app: tauri::AppHandle, enabled: bool) -> Result<crate::lan::LanShareStatus, String> {
-    let state = app.state::<AppState>();
-    let controller = state.lan.clone();
+    let controller = app.state::<AppState>().lan.clone();
+    let db = app.state::<AppState>().db.clone();
     off_ui("set_lan_share_enabled", move || {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = db.lock().map_err(|e| e.to_string())?;
         set_lan_share_enabled_work(&db, &controller, enabled)
     })
     .await
@@ -166,10 +177,10 @@ async fn set_lan_share_enabled(app: tauri::AppHandle, enabled: bool) -> Result<c
 
 #[tauri::command]
 async fn set_lan_port(app: tauri::AppHandle, port: u16) -> Result<crate::lan::LanShareStatus, String> {
-    let state = app.state::<AppState>();
-    let controller = state.lan.clone();
+    let controller = app.state::<AppState>().lan.clone();
+    let db = app.state::<AppState>().db.clone();
     off_ui("set_lan_port", move || {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = db.lock().map_err(|e| e.to_string())?;
         set_lan_port_work(&db, &controller, port)
     })
     .await
@@ -214,7 +225,7 @@ async fn connect_lan_library(
     let worker = app.clone();
     off_ui("connect_lan_library", move || {
         let state = worker.state::<AppState>();
-        connect_lan_library_work(&state, &state.lan_secrets, host, port, display_name)
+        connect_lan_library_work(&*state, &state.lan_secrets, host, port, display_name)
     })
     .await
 }
@@ -224,13 +235,13 @@ async fn disconnect_lan_library(app: tauri::AppHandle) -> Result<(), String> {
     let worker = app.clone();
     off_ui("disconnect_lan_library", move || {
         let state = worker.state::<AppState>();
-        disconnect_lan_library_work(&state, &state.lan_secrets)
+        disconnect_lan_library_work(&*state, &state.lan_secrets)
     })
     .await
 }
 
 #[tauri::command]
-async fn clear_remote_cache(app: tauri::AppHandle) -> Result<(), String> {
+async fn clear_remote_cache(_app: tauri::AppHandle) -> Result<(), String> {
     let data_dir = data_dir();
     off_ui("clear_remote_cache", move || clear_remote_cache_work(&data_dir)).await
 }
@@ -239,7 +250,7 @@ pub(crate) fn sync_lan_on_boot(app: &tauri::AppHandle, settings: &Settings) {
     let state = app.state::<AppState>();
     state.lan.set_app(app.clone());
     state.lan.sync_from_settings(settings);
-    restore_remote_client(state, settings);
+    restore_remote_client(&*state, settings);
 }
 
 pub(crate) fn stop_lan_on_exit(app: &tauri::AppHandle) {

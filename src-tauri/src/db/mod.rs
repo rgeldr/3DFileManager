@@ -14,7 +14,7 @@ pub struct AppDb {
     pub data_dir: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderRow {
     pub id: i64,
@@ -24,7 +24,7 @@ pub struct FolderRow {
     pub sort_order: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileRow {
     pub id: i64,
@@ -50,7 +50,7 @@ pub struct FileRow {
     pub last_printed_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
     pub settings: Settings,
@@ -58,7 +58,7 @@ pub struct Bootstrap {
     pub missing_count: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryStats {
     pub file_count: i64,

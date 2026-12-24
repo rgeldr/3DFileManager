@@ -182,6 +182,7 @@ export const api = {
     durationSecs: number | null;
   }) => invoke<number>("log_print_event", args),
   listPrintEvents: (fileId: number) => invoke<PrintEventRow[]>("list_print_events", { fileId }),
+  ensureRemoteFile: (fileId: number) => invoke<void>("ensure_remote_file", { fileId }),
   deletePrintEvent: (eventId: number) => invoke<void>("delete_print_event", { eventId }),
   listPrinters: () => invoke<import("./types").PrinterListItem[]>("list_printers"),
   setPrinters: (printers: import("./types").PrinterConfig[]) =>

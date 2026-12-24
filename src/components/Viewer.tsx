@@ -181,7 +181,7 @@ export function Viewer({ file }: { file: FileRow | null }) {
 
     const url = convertFileSrc(file.absolutePath);
     const activeKey = loadKey;
-    fetch(url, { signal: controller.signal })
+    void api.ensureRemoteFile(file.id).then(() => fetch(url, { signal: controller.signal }))
       .then((response) => {
         if (!response.ok) throw new Error("Could not read the file.");
         return response.arrayBuffer();
@@ -238,7 +238,18 @@ export function Viewer({ file }: { file: FileRow | null }) {
     };
   }, [file, host, loadKey, mesh]);
 
-  const imageUrl = file && !mesh ? previewImage(file) : null;
+  const [cacheTick, setCacheTick] = useState(0);
+  useEffect(() => {
+    if (!file) return;
+    let cancelled = false;
+    void api.ensureRemoteFile(file.id).finally(() => {
+      if (!cancelled) setCacheTick((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file?.id]);
+  const imageUrl = file && !mesh && cacheTick >= 0 ? previewImage(file) : null;
   const message = !file
     ? "Select a file"
     : mesh

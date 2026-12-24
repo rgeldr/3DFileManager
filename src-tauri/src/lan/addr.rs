@@ -59,10 +59,6 @@ pub fn classify_ipv4(ip: Ipv4Addr) -> AddressPolicy {
     AddressPolicy::Rejected
 }
 
-pub fn is_public_ipv4(ip: Ipv4Addr) -> bool {
-    matches!(classify_ipv4(ip), AddressPolicy::Rejected) && !ip.is_loopback()
-}
-
 /// Whether `ip` may be used on a connection whose local adapter is `local_kind`.
 pub fn address_allowed_on_adapter(ip: Ipv4Addr, local_kind: AdapterKind, allow_loopback: bool) -> bool {
     if ip.is_loopback() {
@@ -77,12 +73,21 @@ pub fn address_allowed_on_adapter(ip: Ipv4Addr, local_kind: AdapterKind, allow_l
     }
 }
 
-/// Peer address must pass adapter rules; virtual-only adapters are dropped.
-pub fn accept_inbound_peer(peer: Ipv4Addr, local_kind: AdapterKind) -> bool {
+/// Both the accepted local address and the peer must pass the LAN/VPN table.
+pub fn accept_connection(
+    peer: Ipv4Addr,
+    local: Ipv4Addr,
+    local_kind: AdapterKind,
+    allow_loopback: bool,
+) -> bool {
+    if allow_loopback && peer.is_loopback() && local.is_loopback() {
+        return true;
+    }
     if matches!(local_kind, AdapterKind::Other) {
         return false;
     }
-    address_allowed_on_adapter(peer, local_kind, false)
+    address_allowed_on_adapter(local, local_kind, allow_loopback)
+        && address_allowed_on_adapter(peer, local_kind, allow_loopback)
 }
 
 #[cfg(test)]
@@ -119,6 +124,27 @@ mod tests {
 
     #[test]
     fn other_adapter_drops_peer() {
-        assert!(!accept_inbound_peer(ip("192.168.1.5"), AdapterKind::Other));
+        assert!(!accept_connection(
+            ip("192.168.1.5"),
+            ip("192.168.1.5"),
+            AdapterKind::Other,
+            false
+        ));
+    }
+
+    #[test]
+    fn connection_requires_allowed_local_address() {
+        assert!(!accept_connection(
+            ip("192.168.1.5"),
+            ip("8.8.8.8"),
+            AdapterKind::Ethernet,
+            false
+        ));
+        assert!(accept_connection(
+            ip("192.168.1.5"),
+            ip("192.168.1.10"),
+            AdapterKind::Ethernet,
+            false
+        ));
     }
 }

@@ -78,7 +78,7 @@ pub enum TagMatch {
     All,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TagCount {
     pub id: i64,
@@ -87,7 +87,7 @@ pub struct TagCount {
     pub color: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TagColorRow {
     pub id: i64,
@@ -97,7 +97,7 @@ pub struct TagColorRow {
     pub custom: bool,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeCount {
     pub id: String,

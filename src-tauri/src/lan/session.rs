@@ -5,11 +5,6 @@ use super::cache;
 use super::client::LanHttpClient;
 use crate::AppState;
 
-pub fn active_client(state: &AppState) -> Result<Option<LanHttpClient>, String> {
-    let guard = state.remote.lock().map_err(|e| e.to_string())?;
-    Ok(guard.clone())
-}
-
 pub fn remote_client(state: &AppState) -> Option<LanHttpClient> {
     state.remote.lock().ok().and_then(|g| g.clone())
 }
@@ -40,10 +35,18 @@ pub fn merge_ui_settings(local: &Settings, remote: &mut Settings) {
     remote.remote_library = local.remote_library.clone();
 }
 
+pub fn settings_for_ui(local: &Settings, host: Option<Settings>) -> Settings {
+    let Some(mut remote) = host else {
+        return local.clone();
+    };
+    merge_ui_settings(local, &mut remote);
+    remote
+}
+
 pub fn bootstrap_remote(db: &AppDb, client: &LanHttpClient) -> Result<Bootstrap, String> {
     let local = db.settings();
     let mut boot = client.bootstrap()?;
-    merge_ui_settings(&local, &mut boot.settings);
+    boot.settings = settings_for_ui(&local, Some(boot.settings));
     Ok(boot)
 }
 
@@ -53,6 +56,50 @@ pub fn require_local(remote: &std::sync::Arc<std::sync::Mutex<Option<LanHttpClie
         return Err(super::remote::HOST_ONLY_MESSAGE.into());
     }
     Ok(())
+}
+
+pub fn tag_counts_query(args: &crate::TagCountArgs) -> String {
+    let mut parts = vec![
+        format!("folder={}", urlenc(&args.folder)),
+        format!("query={}", urlenc(&args.query)),
+        format!("creator={}", urlenc(&args.creator)),
+        format!("printFilter={}", urlenc(&args.print_filter)),
+    ];
+    if let Some(id) = args.folder_id {
+        parts.push(format!("folderId={id}"));
+    }
+    if !args.exts.is_empty() {
+        parts.push(format!("exts={}", urlenc(&args.exts.join(","))));
+    }
+    parts.join("&")
+}
+
+pub fn type_counts_query(args: &crate::TypeCountArgs) -> String {
+    let mut parts = vec![
+        format!("folder={}", urlenc(&args.folder)),
+        format!("query={}", urlenc(&args.query)),
+        format!("creator={}", urlenc(&args.creator)),
+        format!("tagMatch={}", urlenc(&args.tag_match)),
+        format!("printFilter={}", urlenc(&args.print_filter)),
+    ];
+    if let Some(id) = args.folder_id {
+        parts.push(format!("folderId={id}"));
+    }
+    if !args.tag_ids.is_empty() {
+        parts.push(format!(
+            "tagIds={}",
+            args.tag_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")
+        ));
+    }
+    parts.join("&")
+}
+
+pub fn creators_query(args: &crate::ListCreatorsArgs) -> String {
+    let mut parts = vec![format!("folder={}", urlenc(&args.folder))];
+    if let Some(id) = args.folder_id {
+        parts.push(format!("folderId={id}"));
+    }
+    parts.join("&")
 }
 
 pub fn list_files_query(args: &crate::ListFilesArgs) -> String {
@@ -123,8 +170,4 @@ pub fn rewrite_remote_rows(data_dir: &std::path::Path, rows: &mut [FileRow]) {
     for row in rows.iter_mut() {
         cache::rewrite_file_row(data_dir, row);
     }
-}
-
-pub fn is_remote(state: &AppState) -> Result<bool, String> {
-    Ok(active_client(state)?.is_some())
 }

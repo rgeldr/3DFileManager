@@ -34,7 +34,7 @@ impl PairingState {
             return Err("Another device is waiting for approval.".into());
         }
         self.counter = self.counter.saturating_add(1);
-        let id = format!("pair-{now}-{}", self.counter);
+        let id = super::auth::generate_token();
         self.pending = Some(PairRequest {
             id: id.clone(),
             client_name,
@@ -59,13 +59,15 @@ impl PairingState {
         })
     }
 
-    pub fn poll(&mut self, request_id: &str, now: i64) -> Result<PairPoll, String> {
-        self.expire_old(now);
+    pub fn poll_from(&mut self, request_id: &str, peer: &str, now: i64) -> Result<PairPoll, String> {
         let Some(req) = self.pending.as_ref() else {
             return Err("No pairing request.".into());
         };
         if req.id != request_id {
             return Err("Unknown pairing request.".into());
+        }
+        if req.client_address != peer {
+            return Err("Pairing request is bound to another address.".into());
         }
         match req.status {
             PairStatus::Pending if now - req.created_at > PAIR_EXPIRY_SECS => {
@@ -136,7 +138,7 @@ impl PairingState {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairPoll {
     pub status: PairStatus,
@@ -155,9 +157,11 @@ mod tests {
             .begin_pair("PC".into(), "192.168.1.2".into(), 100)
             .unwrap();
         assert!(state.begin_pair("Other".into(), "10.0.0.2".into(), 101).is_err());
-        let poll = state.poll(&id, 100).unwrap();
+        let poll = state.poll_from(&id, "192.168.1.2", 100).unwrap();
         assert_eq!(poll.status, PairStatus::Pending);
-        let poll = state.poll(&id, 100 + PAIR_EXPIRY_SECS + 1).unwrap();
+        let poll = state
+            .poll_from(&id, "192.168.1.2", 100 + PAIR_EXPIRY_SECS + 1)
+            .unwrap();
         assert_eq!(poll.status, PairStatus::Expired);
     }
 
@@ -168,7 +172,7 @@ mod tests {
             .begin_pair("PC".into(), "192.168.1.2".into(), 1)
             .unwrap();
         state.allow(&id, "tok".into()).unwrap();
-        let poll = state.poll(&id, 2).unwrap();
+        let poll = state.poll_from(&id, "192.168.1.2", 2).unwrap();
         assert_eq!(poll.status, PairStatus::Allowed);
         assert_eq!(poll.token.as_deref(), Some("tok"));
     }

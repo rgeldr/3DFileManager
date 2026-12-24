@@ -261,8 +261,15 @@ async fn detect_external_programs() -> Result<Vec<crate::external_programs::Prog
 #[tauri::command]
 async fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let db = app.state::<AppState>().db.clone();
+    let remote = app.state::<AppState>().remote.clone();
     off_ui("get_settings", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
+        if let Ok(guard) = remote.lock() {
+            if let Some(client) = guard.as_ref() {
+                let boot = crate::lan::session::bootstrap_remote(&db, client)?;
+                return Ok(boot.settings);
+            }
+        }
         Ok(get_settings_work(&db))
     })
     .await

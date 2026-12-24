@@ -67,7 +67,9 @@ export function LanShareDialog({ app }: { app: LibraryModel }) {
   return (
     <>
       {lanShareOpen ? (
-        <Modal title="Share library on local network" onClose={() => setLanShareOpen(false)}>
+        <Modal>
+          <div className="card">
+          <h2>Share library on local network</h2>
           {status ? (
             <>
               <p>Port {status.port}. HTTP only — trusted LAN or VPN.</p>
@@ -125,6 +127,10 @@ export function LanShareDialog({ app }: { app: LibraryModel }) {
           ) : (
             <p>{busy ? "Loading…" : "No status"}</p>
           )}
+          <button type="button" onClick={() => setLanShareOpen(false)}>
+            Close
+          </button>
+          </div>
         </Modal>
       ) : null}
     </>

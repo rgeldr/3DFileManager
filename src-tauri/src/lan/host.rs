@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use tauri::AppHandle;
@@ -14,6 +15,8 @@ pub struct LanHost {
     pub data_dir: PathBuf,
     pub clients: Arc<Mutex<Vec<PairedClient>>>,
     pub pairing: Arc<Mutex<PairingState>>,
+    pub allow_loopback: bool,
+    pub disk_running: Arc<AtomicBool>,
 }
 
 impl LanHost {
@@ -26,15 +29,21 @@ impl LanHost {
 
     pub fn emit_files(&self) {
         if let Some(app) = &self.app {
-            crate::library_events::{emit_library_changed, LibraryChangeKind};
-            emit_library_changed(app, LibraryChangeKind::Files, "lan");
+            crate::library_events::emit_library_changed(
+                app,
+                crate::library_events::LibraryChangeKind::Files,
+                "lan",
+            );
         }
     }
 
     pub fn emit_tags(&self) {
         if let Some(app) = &self.app {
-            crate::library_events::{emit_library_changed, LibraryChangeKind};
-            emit_library_changed(app, LibraryChangeKind::Tags, "lan");
+            crate::library_events::emit_library_changed(
+                app,
+                crate::library_events::LibraryChangeKind::Tags,
+                "lan",
+            );
         }
     }
 }

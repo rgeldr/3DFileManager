@@ -43,10 +43,6 @@ pub fn save_clients(data_dir: &Path, clients: &[PairedClient]) -> Result<(), Str
     fs::write(path, raw).map_err(|e| e.to_string())
 }
 
-pub fn find_by_token_hash<'a>(clients: &'a [PairedClient], hash: &str) -> Option<&'a PairedClient> {
-    clients.iter().find(|c| c.token_hash == hash)
-}
-
 pub fn revoke_client(clients: &mut Vec<PairedClient>, id: &str) -> bool {
     let before = clients.len();
     clients.retain(|c| c.id != id);

@@ -114,6 +114,7 @@ const sampleArgs: Record<string, unknown[]> = {
     },
   ],
   listPrintEvents: [1],
+  ensureRemoteFile: [1],
   deletePrintEvent: [9],
   listPrinters: [],
   setPrinters: [[{ id: "p1", name: "A1", kind: "bambuLan", host: "10.0.0.1", mqttPort: 8883, ftpsPort: 990, moonrakerPort: 7125, serial: "ABC", certFingerprint: "", enabled: true, profileNotes: "" }]],

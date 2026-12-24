@@ -46,7 +46,7 @@ fn default_enable_lan_share() -> bool {
 }
 
 fn default_lan_port() -> u16 {
-    17341
+    crate::lan::constants::DEFAULT_LAN_PORT
 }
 
 fn default_details_columns() -> DetailsColumns {
@@ -292,8 +292,12 @@ mod tests {
 
     #[test]
     fn lan_settings_default_off_and_validate_port() {
-        assert!(!Settings::default().enable_lan_share);
-        assert_eq!(Settings::default().lan_port, 17341);
+        let settings = Settings::default();
+        assert!(!settings.enable_lan_share);
+        assert_eq!(settings.lan_port, 17341);
+        assert!(!default_enable_lan_share());
+        assert_eq!(default_lan_port(), 17341);
+        let _ = Settings::default;
         assert!(validate_lan_port(17341).is_ok());
         assert!(validate_lan_port(0).is_err());
     }

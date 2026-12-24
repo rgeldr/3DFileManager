@@ -1,6 +1,6 @@
 const STATUSES: &[&str] = &["unprinted", "want", "queued", "printing", "printed", "failed"];
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintQueueCard {
     pub id: i64,
@@ -9,7 +9,7 @@ pub struct PrintQueueCard {
     pub print_count: i64,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintQueueBoard {
     pub want: Vec<PrintQueueCard>,
@@ -19,7 +19,7 @@ pub struct PrintQueueBoard {
     pub failed: Vec<PrintQueueCard>,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintEventRow {
     pub id: i64,

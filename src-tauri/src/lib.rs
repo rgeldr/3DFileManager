@@ -51,6 +51,7 @@ include!("commands/windows.rs");
 include!("commands/printers.rs");
 
 pub fn run() {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -197,6 +198,7 @@ pub fn run() {
             set_downloads_folder,
             list_downloads,
             text_preview,
+            ensure_remote_file,
             debug_log,
             open_new_window,
             get_mcp_status,
@@ -251,4 +253,5 @@ mod tests {
     include!("commands/tests_mcp.rs");
     include!("commands/tests_print.rs");
     include!("commands/tests_printers.rs");
+    include!("commands/tests_lan_commands.rs");
 }

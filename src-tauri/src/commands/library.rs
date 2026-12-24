@@ -172,6 +172,9 @@ pub(crate) fn asset_scope_library_root_path(db: &AppDb) -> Result<PathBuf, Strin
 
 #[tauri::command]
 async fn library_stats(app: AppHandle) -> Result<db::LibraryStats, String> {
+    if let Some(client) = crate::lan::session::remote_client(&*app.state::<AppState>()) {
+        return off_ui("library_stats_remote", move || client.library_stats()).await;
+    }
     let db = app.state::<AppState>().db.clone();
     off_ui("library_stats", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -202,6 +205,7 @@ async fn set_library_root(
     window: WebviewWindow,
     path: String,
 ) -> Result<db::Bootstrap, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let db = app.state::<AppState>().db.clone();
     let scope_app = app.clone();
@@ -225,6 +229,7 @@ async fn create_folder(
     parent_id: Option<i64>,
     name: String,
 ) -> Result<db::FolderRow, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let db = app.state::<AppState>().db.clone();
     let row = off_ui("create_folder", move || {
@@ -243,6 +248,7 @@ async fn rename_folder(
     id: i64,
     name: String,
 ) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("rename_folder");
     let result = block_on_disk(&app, move |db, cancel, app| {
@@ -256,6 +262,7 @@ async fn rename_folder(
 
 #[tauri::command]
 async fn delete_folder(app: AppHandle, window: WebviewWindow, id: i64) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("delete_folder");
     let result = block_on_disk(&app, move |db, _cancel, _app| {
@@ -269,6 +276,7 @@ async fn delete_folder(app: AppHandle, window: WebviewWindow, id: i64) -> Result
 
 #[tauri::command]
 async fn folder_delete_stats(app: AppHandle, id: i64) -> Result<db::FolderDeleteStats, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let db = app.state::<AppState>().db.clone();
     off_ui("folder_delete_stats", move || {
         let db = db.lock().map_err(|e| e.to_string())?;
@@ -279,6 +287,7 @@ async fn folder_delete_stats(app: AppHandle, id: i64) -> Result<db::FolderDelete
 
 #[tauri::command]
 async fn delete_folder_tree(app: AppHandle, window: WebviewWindow, id: i64) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("delete_folder_tree");
     let _guard = acquire_disk(&app)?;
@@ -308,6 +317,7 @@ async fn move_folder(
     id: i64,
     parent_id: Option<i64>,
 ) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("move_folder");
     let result = block_on_disk(&app, move |db, cancel, app| {
@@ -321,6 +331,7 @@ async fn move_folder(
 
 #[tauri::command]
 async fn rescan_library(app: AppHandle, window: WebviewWindow) -> Result<rescan::RescanSummary, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("rescan_library");
     let result = block_on_disk(&app, move |db, cancel, handle| {
@@ -337,6 +348,7 @@ async fn rescan_folder(
     window: WebviewWindow,
     folder_id: i64,
 ) -> Result<rescan::RescanSummary, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("rescan_folder");
     let result = block_on_disk(&app, move |db, cancel, handle| {
@@ -349,6 +361,7 @@ async fn rescan_folder(
 
 #[tauri::command]
 async fn move_library_root(app: AppHandle, window: WebviewWindow, path: String) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("move_library_root");
     let scope_app = app.clone();
@@ -370,6 +383,7 @@ async fn move_library_root(app: AppHandle, window: WebviewWindow, path: String) 
 
 #[tauri::command]
 async fn export_library_backup(app: AppHandle, path: String) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let _timer = CommandTimer::start("export_library_backup");
     block_on_disk(&app, move |db, cancel, handle| {
         let cancelled = export_library_backup_work(db, PathBuf::from(path).as_path(), cancel, |progress| {
@@ -387,6 +401,7 @@ async fn restore_library_backup(
     backup_path: String,
     library_path: String,
 ) -> Result<DiskOutcome, String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let _timer = CommandTimer::start("restore_library_backup");
     let _guard = acquire_disk(&app)?;

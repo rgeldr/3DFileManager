@@ -23,9 +23,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const textPreview = vi.fn((fileId: number) => Promise.resolve(fileId === 7 ? "Hello\nworld" : " \n\t "));
 
+const ensureRemoteFile = vi.fn(async () => undefined);
+
 vi.mock("../api", () => ({
   api: {
     textPreview: (fileId: number) => textPreview(fileId),
+    ensureRemoteFile: () => ensureRemoteFile(),
   },
 }));
 

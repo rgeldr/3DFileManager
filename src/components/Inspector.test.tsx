@@ -13,6 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("../api", () => ({
   api: {
     textPreview: () => Promise.resolve(""),
+    ensureRemoteFile: async () => undefined,
     openInDefaultApp: vi.fn(),
     revealFile: vi.fn(),
     listPrintEvents: vi.fn(async () => [

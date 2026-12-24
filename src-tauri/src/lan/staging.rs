@@ -43,14 +43,51 @@ pub fn resolve_staged_path(batch_root: &Path, relative_path: &str) -> Result<Pat
             }
             std::path::Component::Normal(name) => {
                 let text = name.to_string_lossy();
-                if sanitize_component(&text) != text {
+                if text.is_empty() {
                     return Err("Invalid upload path.".into());
                 }
             }
             _ => {}
         }
     }
-    Ok(batch_root.join(rel))
+    let mut dest = batch_root.to_path_buf();
+    for component in rel.components() {
+        if let std::path::Component::Normal(name) = component {
+            dest.push(sanitize_keeping_extension(&name.to_string_lossy()));
+        }
+    }
+    if !dest.starts_with(batch_root) {
+        return Err("Invalid upload path.".into());
+    }
+    Ok(dest)
+}
+
+fn sanitize_keeping_extension(name: &str) -> String {
+    let sanitized = sanitize_component(name);
+    let Some(ext) = Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .filter(|ext| !ext.is_empty())
+    else {
+        return sanitized;
+    };
+    let suffix = format!(".{ext}");
+    if sanitized
+        .to_ascii_lowercase()
+        .ends_with(&suffix.to_ascii_lowercase())
+    {
+        return sanitized;
+    }
+    let budget = 180usize.saturating_sub(suffix.len()).max(1);
+    let mut stem = sanitized;
+    if stem.len() > budget {
+        let mut end = budget;
+        while end > 0 && !stem.is_char_boundary(end) {
+            end -= 1;
+        }
+        stem.truncate(end);
+    }
+    format!("{stem}{suffix}")
 }
 
 pub fn validate_declared_bytes(total_bytes: u64) -> Result<(), String> {

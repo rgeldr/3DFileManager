@@ -55,7 +55,9 @@ export function LanConnectDialog({ app }: { app: LibraryModel }) {
   return (
     <>
       {lanConnectOpen ? (
-        <Modal title="Connect to library on network" onClose={() => setLanConnectOpen(false)}>
+        <Modal>
+          <div className="card">
+          <h2>Connect to library on network</h2>
           <p>No pairing code. After you click Connect, approve this PC on the host.</p>
           <h3>Discovered hosts</h3>
           {hosts.length === 0 ? <p>No hosts found yet. You can type the host IPv4 below.</p> : null}
@@ -80,6 +82,10 @@ export function LanConnectDialog({ app }: { app: LibraryModel }) {
           <button type="button" disabled={busy} onClick={connectManual}>
             Connect
           </button>
+          <button type="button" onClick={() => setLanConnectOpen(false)}>
+            Close
+          </button>
+          </div>
         </Modal>
       ) : null}
     </>

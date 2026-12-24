@@ -1,4 +1,4 @@
-struct AppState {
+pub(crate) struct AppState {
     db: Arc<Mutex<AppDb>>,
     mcp: Arc<crate::mcp::McpController>,
     lan: Arc<crate::lan::LanController>,
