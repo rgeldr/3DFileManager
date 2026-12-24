@@ -96,6 +96,38 @@ export interface Settings {
   downloadsFolder: string | null;
   enableMcpServer: boolean;
   mcpPort: number;
+  enableLanShare: boolean;
+  lanPort: number;
+  remoteLibrary: RemoteLibraryConnection | null;
+}
+
+export interface RemoteLibraryConnection {
+  host: string;
+  port: number;
+  displayName: string;
+}
+
+export interface LanShareStatus {
+  enabled: boolean;
+  port: number;
+  running: boolean;
+  error: string | null;
+  addresses: { host: string; port: number; kind: string }[];
+  pendingPair: { requestId: string; clientName: string; clientAddress: string } | null;
+}
+
+export interface DiscoveredLanHost {
+  name: string;
+  host: string;
+  port: number;
+}
+
+export interface PairedLanClient {
+  id: string;
+  name: string;
+  address: string;
+  tokenHash: string;
+  pairedAt: number;
 }
 
 export interface McpStatus {

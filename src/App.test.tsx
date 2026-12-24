@@ -19,6 +19,8 @@ vi.mock("./api", () => ({
     setPreviewHeight: vi.fn(() => Promise.resolve()),
     setDetailsColumns: vi.fn(() => Promise.resolve()),
     openInDefaultApp: vi.fn(() => Promise.resolve()),
+    ensureRemoteFile: vi.fn(async () => undefined),
+    textPreview: vi.fn(async () => ""),
     setSearchScope: vi.fn(() => Promise.resolve()),
     updateFile: vi.fn(async () => ({ cancelled: false })),
     setTags: vi.fn(async () => undefined),
@@ -181,6 +183,8 @@ vi.mock("./components/dialogs", () => ({
   AboutDialog: () => null,
   ExternalProgramsDialog: () => null,
   McpServerDialog: () => null,
+  LanShareDialog: () => null,
+  LanConnectDialog: () => null,
   PrintLogDialog: () => null,
   PrintStatusDialog: () => null,
   PrintersDialog: () => null,
@@ -239,6 +243,9 @@ const baseSettings: Settings = {
   downloadsFolder: null,
   enableMcpServer: false,
   mcpPort: 17340,
+  enableLanShare: false,
+  lanPort: 17341,
+  remoteLibrary: null,
 };
 
 function libraryModel(overrides: Record<string, unknown> = {}): LibraryModel {

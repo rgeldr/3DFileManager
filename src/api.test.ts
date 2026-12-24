@@ -114,6 +114,7 @@ const sampleArgs: Record<string, unknown[]> = {
     },
   ],
   listPrintEvents: [1],
+  ensureRemoteFile: [1],
   deletePrintEvent: [9],
   listPrinters: [],
   setPrinters: [[{ id: "p1", name: "A1", kind: "bambuLan", host: "10.0.0.1", mqttPort: 8883, ftpsPort: 990, moonrakerPort: 7125, serial: "ABC", certFingerprint: "", enabled: true, profileNotes: "" }]],
@@ -122,6 +123,17 @@ const sampleArgs: Record<string, unknown[]> = {
   testPrinterConnection: ["p1"],
   printerSnapshots: [],
   getPrintQueueBoard: [],
+  getLanShareStatus: [],
+  setLanShareEnabled: [true],
+  setLanPort: [17341],
+  discoverLanHosts: [],
+  allowLanPair: ["pair-1"],
+  denyLanPair: ["pair-1"],
+  forgetLanClient: ["client-1"],
+  listLanClients: [],
+  connectLanLibrary: ["192.168.1.2", 17341, "HOST"],
+  disconnectLanLibrary: [],
+  clearRemoteCache: [],
 };
 
 describe("api command contract", () => {

@@ -14,6 +14,8 @@ import {
   AboutDialog,
   ExternalProgramsDialog,
   McpServerDialog,
+  LanShareDialog,
+  LanConnectDialog,
   PrintLogDialog,
   PrintStatusDialog,
   PrintersDialog,
@@ -700,6 +702,8 @@ export function AppShell({ app }: { app: LibraryModel }) {
       <TagColorDialog app={app} />
       <ExternalProgramsDialog app={app} />
       <McpServerDialog app={app} />
+      <LanShareDialog app={app} />
+      <LanConnectDialog app={app} />
       <PrintLogDialog app={app} />
       <PrintStatusDialog app={app} />
       <PrintersDialog app={app} />

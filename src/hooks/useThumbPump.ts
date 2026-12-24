@@ -53,7 +53,7 @@ export function useThumbPump(s: {
     if (!stale()) await refreshListsRef.current();
   }, []);
   useEffect(() => {
-    if (!ready || !settings?.libraryRoot || dialogOpen) {
+    if (!ready || !settings?.libraryRoot || settings.remoteLibrary || dialogOpen) {
       debugLog("thumb-pump-idle", { ready, hasLibrary: Boolean(settings?.libraryRoot), dialogOpen });
       return;
     }
@@ -64,5 +64,5 @@ export function useThumbPump(s: {
       thumbGeneration.current += 1;
       debugLog("thumb-pump-stop", { generation });
     };
-  }, [ready, settings?.libraryRoot, dialogOpen, thumbNonce, pumpThumbs]);
+  }, [ready, settings?.libraryRoot, settings?.remoteLibrary, dialogOpen, thumbNonce, pumpThumbs]);
 }

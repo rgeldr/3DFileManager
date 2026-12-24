@@ -97,6 +97,9 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
   const setTagColorOpen = vi.fn();
   const setExternalProgramsOpen = vi.fn();
   const setMcpOpen = vi.fn();
+  const setLanShareOpen = vi.fn();
+  const setLanConnectOpen = vi.fn();
+  const reloadTree = vi.fn(async () => []);
   const setPrintersOpen = vi.fn();
   const setPrintQueueOpen = vi.fn();
   const refreshLists = vi.fn(async () => undefined);
@@ -121,6 +124,9 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
       openPrintQueue: () => undefined,
       setDownloadsFolder: () => undefined,
       openNewWindow: () => undefined,
+      openLanShare: () => undefined,
+      openLanConnect: () => undefined,
+      disconnectLanLibrary: () => undefined,
     },
   };
   return {
@@ -180,6 +186,9 @@ function sessionBag(overrides: Record<string, unknown> = {}) {
     setTagColorOpen,
     setExternalProgramsOpen,
     setMcpOpen,
+    setLanShareOpen,
+    setLanConnectOpen,
+    reloadTree,
     setPrintersOpen,
     setPrintQueueOpen,
     applyDownloadsFolder: vi.fn(async () => undefined),
@@ -778,6 +787,9 @@ describe("useSessionEffects", () => {
       downloadsFolder: null,
       enableMcpServer: false,
       mcpPort: 17340,
+      enableLanShare: false,
+      lanPort: 17341,
+      remoteLibrary: null,
     };
     const state = sessionBag({ setPreviewIconsEnabled, ready: true, settings });
     renderHook(() => useSessionEffects(state as Parameters<typeof useSessionEffects>[0]));

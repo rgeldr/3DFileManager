@@ -60,6 +60,9 @@ describe("useLibraryChanged", () => {
         downloadsFolder: null,
         enableMcpServer: false,
         mcpPort: 17340,
+      enableLanShare: false,
+      lanPort: 17341,
+      remoteLibrary: null,
       },
       folders: [],
       missingCount: 0,
@@ -146,6 +149,9 @@ describe("useLibraryChanged", () => {
       downloadsFolder: null,
       enableMcpServer: false,
       mcpPort: 17340,
+      enableLanShare: false,
+      lanPort: 17341,
+      remoteLibrary: null,
     });
     const refreshDownloads = vi.fn(async () => ({ status: "unset" as const }));
     const setSettings = vi.fn();

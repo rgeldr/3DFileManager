@@ -72,6 +72,19 @@ export function MenuBar(s: {
               await MenuItem.new({ text: "Rescan library", action: () => actions.current.rescan() }),
               await MenuItem.new({ text: "Clear thumbnail cache", action: () => actions.current.clearThumbs() }),
               await PredefinedMenuItem.new({ item: "Separator" }),
+              await MenuItem.new({
+                text: "Share library on local network…",
+                action: () => actions.current.openLanShare(),
+              }),
+              await MenuItem.new({
+                text: "Connect to library on network…",
+                action: () => actions.current.openLanConnect(),
+              }),
+              await MenuItem.new({
+                text: "Disconnect from network library",
+                action: () => actions.current.disconnectLanLibrary(),
+              }),
+              await PredefinedMenuItem.new({ item: "Separator" }),
               await PredefinedMenuItem.new({ item: "Quit" }),
             ],
           }),

@@ -74,6 +74,9 @@ const settings: Settings = {
   downloadsFolder: null,
   enableMcpServer: false,
   mcpPort: 17340,
+  enableLanShare: false,
+  lanPort: 17341,
+  remoteLibrary: null,
 };
 
 describe("MenuBar", () => {
@@ -97,6 +100,9 @@ describe("MenuBar", () => {
         openPrinters: vi.fn(),
         setDownloadsFolder: vi.fn(),
         openNewWindow: vi.fn(),
+        openLanShare: vi.fn(),
+        openLanConnect: vi.fn(),
+        disconnectLanLibrary: vi.fn(),
       },
     };
     const themeItems = { current: {} as Record<string, MenuRecord> };

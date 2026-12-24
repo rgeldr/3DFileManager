@@ -16,6 +16,9 @@ import type {
   Settings,
   ThumbJob,
   McpStatus,
+  LanShareStatus,
+  DiscoveredLanHost,
+  PairedLanClient,
 } from "./types";
 
 export type DiskOutcome = { cancelled: boolean };
@@ -179,6 +182,7 @@ export const api = {
     durationSecs: number | null;
   }) => invoke<number>("log_print_event", args),
   listPrintEvents: (fileId: number) => invoke<PrintEventRow[]>("list_print_events", { fileId }),
+  ensureRemoteFile: (fileId: number) => invoke<void>("ensure_remote_file", { fileId }),
   deletePrintEvent: (eventId: number) => invoke<void>("delete_print_event", { eventId }),
   listPrinters: () => invoke<import("./types").PrinterListItem[]>("list_printers"),
   setPrinters: (printers: import("./types").PrinterConfig[]) =>
@@ -191,4 +195,16 @@ export const api = {
     invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
   printerSnapshots: () => invoke<import("./types").PrinterSnapshot[]>("printer_snapshots"),
   getPrintQueueBoard: () => invoke<PrintQueueBoard>("get_print_queue_board"),
+  getLanShareStatus: () => invoke<LanShareStatus>("get_lan_share_status"),
+  setLanShareEnabled: (enabled: boolean) => invoke<LanShareStatus>("set_lan_share_enabled", { enabled }),
+  setLanPort: (port: number) => invoke<LanShareStatus>("set_lan_port", { port }),
+  discoverLanHosts: () => invoke<DiscoveredLanHost[]>("discover_lan_hosts"),
+  allowLanPair: (requestId: string) => invoke<void>("allow_lan_pair", { requestId }),
+  denyLanPair: (requestId: string) => invoke<void>("deny_lan_pair", { requestId }),
+  forgetLanClient: (clientId: string) => invoke<void>("forget_lan_client", { clientId }),
+  listLanClients: () => invoke<PairedLanClient[]>("list_lan_clients"),
+  connectLanLibrary: (host: string, port: number, displayName: string) =>
+    invoke<Bootstrap>("connect_lan_library", { host, port, displayName }),
+  disconnectLanLibrary: () => invoke<void>("disconnect_lan_library"),
+  clearRemoteCache: () => invoke<void>("clear_remote_cache"),
 };

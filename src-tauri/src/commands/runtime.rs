@@ -1,6 +1,9 @@
-struct AppState {
+pub(crate) struct AppState {
     db: Arc<Mutex<AppDb>>,
     mcp: Arc<crate::mcp::McpController>,
+    lan: Arc<crate::lan::LanController>,
+    remote: Arc<Mutex<Option<crate::lan::client::LanHttpClient>>>,
+    lan_secrets: Arc<crate::lan::LanSecretStore<crate::printers::OsSecretStore>>,
     /// Thumbnail claims use this connection so a folder listing never waits on
     /// image decode, and decode never waits on a folder listing.
     thumbs: Arc<Mutex<AppDb>>,

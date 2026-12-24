@@ -16,6 +16,7 @@ mod relocate;
 mod rescan;
 mod settings;
 mod mcp;
+mod lan;
 mod downloads;
 mod printers;
 mod updater_version;
@@ -44,11 +45,13 @@ include!("commands/thumbs.rs");
 include!("commands/open.rs");
 include!("commands/downloads.rs");
 include!("commands/mcp.rs");
+include!("commands/lan.rs");
 include!("commands/print.rs");
 include!("commands/windows.rs");
 include!("commands/printers.rs");
 
 pub fn run() {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -84,13 +87,24 @@ pub fn run() {
             allow_asset_scope(app.handle(), &dir.join("thumbs"));
             let db_arc = Arc::new(Mutex::new(db));
             let mcp = Arc::new(crate::mcp::McpController::new(db_arc.clone()));
+            let lan = Arc::new(crate::lan::LanController::new(
+                db_arc.clone(),
+                dir.clone(),
+            ));
+            let lan_secrets = Arc::new(crate::lan::LanSecretStore::new(
+                crate::printers::OsSecretStore::new(),
+            ));
             let printer_secrets = Arc::new(crate::printers::PrinterSecretStore::new(
                 crate::printers::OsSecretStore::new(),
             ));
             let printer_manager = Arc::new(crate::printers::PrinterManager::new());
+            allow_asset_scope(app.handle(), &dir.join("remote-cache"));
             let state = AppState {
                 db: db_arc,
                 mcp,
+                lan,
+                remote: Arc::new(Mutex::new(None)),
+                lan_secrets,
                 thumbs: Arc::new(Mutex::new(thumbs)),
                 import_cancel: Arc::new(AtomicBool::new(false)),
                 disk_cancel: Arc::new(AtomicBool::new(false)),
@@ -107,6 +121,7 @@ pub fn run() {
             };
             app.manage(state);
             sync_mcp_on_boot(app.handle(), &boot_settings);
+            sync_lan_on_boot(app.handle(), &boot_settings);
             printer_manager.restart(
                 app.handle().clone(),
                 dir.clone(),
@@ -183,11 +198,23 @@ pub fn run() {
             set_downloads_folder,
             list_downloads,
             text_preview,
+            ensure_remote_file,
             debug_log,
             open_new_window,
             get_mcp_status,
             set_mcp_enabled,
             set_mcp_port,
+            get_lan_share_status,
+            set_lan_share_enabled,
+            set_lan_port,
+            discover_lan_hosts,
+            allow_lan_pair,
+            deny_lan_pair,
+            forget_lan_client,
+            list_lan_clients,
+            connect_lan_library,
+            disconnect_lan_library,
+            clear_remote_cache,
             set_print_status,
             log_print_event,
             list_print_events,
@@ -205,6 +232,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 stop_mcp_on_exit(app);
+                stop_lan_on_exit(app);
             }
         });
 }
@@ -225,4 +253,5 @@ mod tests {
     include!("commands/tests_mcp.rs");
     include!("commands/tests_print.rs");
     include!("commands/tests_printers.rs");
+    include!("commands/tests_lan_commands.rs");
 }

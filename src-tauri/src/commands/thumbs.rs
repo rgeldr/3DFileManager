@@ -165,6 +165,9 @@ pub(crate) fn clear_thumbnail_cache_work(db: &AppDb) -> Result<(), String> {
 
 #[tauri::command]
 async fn next_thumbnail(app: AppHandle) -> Result<Option<ThumbJob>, String> {
+    if crate::lan::session::remote_client(&*app.state::<AppState>()).is_some() {
+        return Ok(None);
+    }
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("next_thumbnail", move || {
         let claimed = {
@@ -197,6 +200,9 @@ fn store_rendered_thumb(db: &AppDb, id: i64, png: &[u8]) -> Result<(), String> {
 
 #[tauri::command]
 async fn save_rendered_thumb(app: AppHandle, id: i64, png: Vec<u8>) -> Result<(), String> {
+    if crate::lan::session::remote_client(&*app.state::<AppState>()).is_some() {
+        return Ok(());
+    }
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("save_rendered_thumb", move || {
         let db = thumbs.lock().map_err(|e| e.to_string())?;
@@ -207,6 +213,9 @@ async fn save_rendered_thumb(app: AppHandle, id: i64, png: Vec<u8>) -> Result<()
 
 #[tauri::command]
 async fn mark_thumb_unavailable(app: AppHandle, id: i64) -> Result<(), String> {
+    if crate::lan::session::remote_client(&*app.state::<AppState>()).is_some() {
+        return Ok(());
+    }
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("mark_thumb_unavailable", move || {
         let db = thumbs.lock().map_err(|e| e.to_string())?;
@@ -217,6 +226,9 @@ async fn mark_thumb_unavailable(app: AppHandle, id: i64) -> Result<(), String> {
 
 #[tauri::command]
 async fn release_rendering_thumb(app: AppHandle, id: i64) -> Result<(), String> {
+    if crate::lan::session::remote_client(&*app.state::<AppState>()).is_some() {
+        return Ok(());
+    }
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("release_rendering_thumb", move || {
         let db = thumbs.lock().map_err(|e| e.to_string())?;
@@ -227,6 +239,9 @@ async fn release_rendering_thumb(app: AppHandle, id: i64) -> Result<(), String> 
 
 #[tauri::command]
 async fn pending_thumbnail_count(app: AppHandle) -> Result<i64, String> {
+    if crate::lan::session::remote_client(&*app.state::<AppState>()).is_some() {
+        return Ok(0);
+    }
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("pending_thumbnail_count", move || {
         let db = thumbs.lock().map_err(|e| e.to_string())?;
@@ -237,6 +252,7 @@ async fn pending_thumbnail_count(app: AppHandle) -> Result<i64, String> {
 
 #[tauri::command]
 async fn clear_thumbnail_cache(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    crate::lan::session::require_local(&app.state::<AppState>().remote)?;
     let source = window.label().to_string();
     let thumbs = app.state::<AppState>().thumbs.clone();
     off_ui("clear_thumbnail_cache", move || {

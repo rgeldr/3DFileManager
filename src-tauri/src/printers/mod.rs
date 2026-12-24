@@ -13,7 +13,7 @@ pub use bambu_client::test_bambu;
 pub use manager::PrinterManager;
 pub use moonraker_client::test_moonraker;
 
-pub use secret::{OsSecretStore, PrinterSecretStore, SecretStore};
+pub use secret::{OsSecretStore, PrinterSecretStore, SecretStore, PRINTER_SECRET_SERVICE};
 #[cfg(test)]
 pub use secret::MemSecretStore;
 

@@ -95,6 +95,9 @@ const settings = {
   downloadsFolder: null,
   enableMcpServer: false,
   mcpPort: 17340,
+  enableLanShare: false,
+  lanPort: 17341,
+  remoteLibrary: null,
 };
 
 function wrapper({ children }: { children: ReactNode }) {
