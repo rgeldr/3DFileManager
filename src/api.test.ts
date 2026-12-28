@@ -93,6 +93,7 @@ const sampleArgs: Record<string, unknown[]> = {
   revealFile: [1],
   revealPath: ["C:\\Users\\me\\Downloads\\file.stl"],
   recycleDownloadPaths: [["C:\\Users\\me\\Downloads\\a.stl"]],
+  renameDownloadPath: ["C:\\Users\\me\\Downloads\\a.stl", "renamed.stl"],
   setDownloadsFolder: ["C:\\Users\\me\\Downloads"],
   listDownloads: [],
   textPreview: [1],

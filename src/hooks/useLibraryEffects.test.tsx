@@ -136,6 +136,7 @@ describe("useLibraryEffects", () => {
         refreshDownloads: async () => ({ status: "unset" as const }),
         setDownloadsSelected: () => undefined,
         setError: () => undefined,
+        openRenameDownload: () => undefined,
         refreshListsRef: { current: async () => undefined },
         thumbGeneration: { current: 0 },
         ready: false,

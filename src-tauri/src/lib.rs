@@ -195,6 +195,7 @@ pub fn run() {
             reveal_folder,
             reveal_path,
             recycle_download_paths,
+            rename_download_path,
             set_downloads_folder,
             list_downloads,
             text_preview,

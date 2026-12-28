@@ -16,6 +16,7 @@ import {
   targetFolderId as browseTargetFolderId,
 } from "../lib/folderHistory";
 import { downloadsImportNavigation } from "../lib/downloadsImport";
+import { runDownloadsRename } from "../lib/downloadsRename";
 import { browseContainingFolder, containingFolderPlace } from "../lib/containingFolder";
 import { browseAfterFolderDelete } from "../lib/folderBrowseFallback";
 import { libraryListScope, libraryRefreshKey, librarySearchLimit, tagCountScope, truncateLibraryList } from "../lib/tagFilter";
@@ -151,6 +152,8 @@ export function useLibrary() {
   const [previewIconsEnabled, setPreviewIconsEnabled] = useState(false);
   const [folderExpandHint, setFolderExpandHint] = useState<{ key: string; nonce: number } | null>(null);
   const [downloadsList, setDownloadsList] = useState<ListDownloadsResult>({ status: "unset" });
+  const downloadsListRef = useRef(downloadsList);
+  downloadsListRef.current = downloadsList;
   const [downloadsTruncated, setDownloadsTruncated] = useState(false);
   const [downloadSort, setDownloadSort] = useState<DownloadSort>(DEFAULT_DOWNLOAD_SORT);
   const [downloadsSelected, setDownloadsSelected] = useState<string[]>([]);
@@ -434,6 +437,33 @@ export function useLibrary() {
     });
   }, [runDiskOp]);
 
+  const openRenameDownload = useCallback((path: string) => {
+    if (libraryBusy.current) {
+      setError(LIBRARY_JOB_BUSY_MESSAGE);
+      return;
+    }
+    const list = downloadsListRef.current;
+    let shown = path.replace(/^.*[/\\]/, "") || path;
+    if (list.status === "ok") {
+      const row = list.rows.find((item) => item.absolutePath === path);
+      if (row) shown = row.name;
+    }
+    setNamePrompt({
+      title: "Rename",
+      value: shown,
+      onOk: (value) => {
+        runDownloadsRename({
+          path,
+          typedName: value,
+          runDiskOp,
+          refreshDownloads,
+          setDownloadsSelected,
+          setError,
+        });
+      },
+    });
+  }, [refreshDownloads, runDiskOp]);
+
   const openDeleteFolderTreeConfirm = useCallback((folderId: number) => {
     const folder = folders.find((item) => item.id === folderId);
     if (!folder) return;
@@ -639,7 +669,7 @@ export function useLibrary() {
     thumbNonce, setThumbNonce, thumbGeneration, gridScrollRef, dragIconRef, sidebarWidthRef, inspectorWidthRef,
     previewIconsEnabled, setPreviewIconsEnabled, folderExpandHint, setFolderExpandHint, libraryBusy, diskProgress,
     toastTimer, libraryName, targetFolderId, refreshLists, reloadTree, showToast, runDiskOp, onMoveFolder, openNewFolderPrompt,
-    openRenameFolderPrompt, openRenameFile, openContainingFolder,
+    openRenameFolderPrompt, openRenameFile, openRenameDownload, openContainingFolder,
     openDeleteFolderConfirm, openDeleteFolderTreeConfirm, performDeleteFolder, performDeleteFolderTree,
     runImportRef, refreshListsRef,
     runImport, dialogOpen, browseKey, onSelect, selectedFile, downloadsList, downloadsTruncated, downloadSort, setDownloadSort,

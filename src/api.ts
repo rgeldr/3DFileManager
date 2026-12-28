@@ -128,6 +128,8 @@ export const api = {
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_paths", { paths }),
   recycleDownloadPaths: (paths: string[]) =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_download_paths", { paths }),
+  renameDownloadPath: (path: string, name: string) =>
+    invoke<{ cancelled: boolean; newPath: string }>("rename_download_path", { path, name }),
   recycleLastImport: () =>
     invoke<{ failed: string[]; cancelled: boolean }>("recycle_last_import"),
   moveFiles: (ids: number[], folderId: number | null) =>

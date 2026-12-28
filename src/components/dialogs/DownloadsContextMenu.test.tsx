@@ -64,6 +64,29 @@ describe("DownloadsContextMenu", () => {
     await waitFor(() => expect(refreshDownloads).toHaveBeenCalled());
   });
 
+  it("shows Rename only for a single selected path", () => {
+    const openRenameDownload = vi.fn();
+    const app = { setError: vi.fn(), openAddToLibrary: vi.fn(), openRenameDownload } as never;
+    const { rerender } = render(
+      <DownloadsContextMenu
+        app={app}
+        menu={{ x: 0, y: 0, path: "C:\\a.stl", selection: ["C:\\a.stl"] }}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    expect(openRenameDownload).toHaveBeenCalledWith("C:\\a.stl");
+    rerender(
+      <DownloadsContextMenu
+        app={app}
+        menu={{ x: 0, y: 0, path: "C:\\a.stl", selection: ["C:\\a.stl", "C:\\b.zip"] }}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+  });
+
   it("reveals the right-clicked path in Explorer", () => {
     const setError = vi.fn();
     const app = { setError } as never;
