@@ -9,7 +9,7 @@ use walkdir::WalkDir;
 use crate::db::AppDb;
 use crate::import;
 use crate::relocate::DiskProgress;
-use crate::names::{extension_of, is_archive, is_supported_file};
+use crate::names::{extension_of, is_archive, is_supported_file, rename_parts};
 use crate::settings::Settings;
 
 const PRODUCTION_MAX_DEPTH: usize = 8;
@@ -312,6 +312,95 @@ pub fn allowed_reveal_target(downloads_root: &Path, candidate: &Path) -> Result<
         return Err("That file is outside the Downloads folder.".into());
     }
     Ok(PathBuf::from(display_path(&canonical)))
+}
+
+fn parent_has_other_name(dir: &Path, file_name: &str, source: &Path) -> Result<bool, String> {
+    let entries = fs::read_dir(dir).map_err(|err| err.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|err| err.to_string())?;
+        if !entry.file_name().to_string_lossy().eq_ignore_ascii_case(file_name) {
+            continue;
+        }
+        let path = entry.path();
+        if path == source {
+            continue;
+        }
+        if let (Ok(found), Ok(current)) = (path.canonicalize(), source.canonicalize()) {
+            if found == current {
+                continue;
+            }
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Rename one listed download file inside the saved folder. Returns the new display path.
+pub fn rename_download_path_in_saved_folder(
+    db: &AppDb,
+    path: &str,
+    typed_name: &str,
+) -> Result<String, String> {
+    let settings = db.settings();
+    let Some(saved) = settings.downloads_folder.as_deref() else {
+        return Err("Choose a Downloads folder first.".into());
+    };
+    let root_saved = Path::new(saved);
+    if saved_root_redirects(root_saved) || !root_saved.is_dir() {
+        return Err("The Downloads folder is missing.".into());
+    }
+    let source = reveal_download_in_folder(db, path)?;
+    if source.is_dir() {
+        return Err("That folder can't be renamed from Downloads.".into());
+    }
+    if !source.is_file() {
+        return Err("That file is not in Downloads.".into());
+    }
+    let current_ext = extension_of(
+        &source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
+    let parts = rename_parts(&current_ext, typed_name)?;
+    let Some(parent) = source.parent() else {
+        return Err("That file is outside the Downloads folder.".into());
+    };
+    let parent = parent
+        .canonicalize()
+        .map_err(|_| "That file is outside the Downloads folder.".to_string())?;
+    let root = root_saved
+        .canonicalize()
+        .map_err(|_| "The Downloads folder is missing.".to_string())?;
+    if !parent.starts_with(&root) {
+        return Err("That file is outside the Downloads folder.".into());
+    }
+    let dest = parent.join(&parts.file_name);
+    if dest.parent() != Some(parent.as_path()) {
+        return Err("That file is outside the Downloads folder.".into());
+    }
+    if !path_contained(&dest, &root) {
+        return Err("That file is outside the Downloads folder.".into());
+    }
+    if parent_has_other_name(&parent, &parts.file_name, &source)? {
+        return Err(format!(
+            "A file named \"{}\" is already in this folder.",
+            parts.file_name
+        ));
+    }
+    let current_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if current_name == parts.file_name {
+        return Ok(display_path(&source));
+    }
+    fs::rename(&source, &dest).map_err(|err| err.to_string())?;
+    let shown = dest
+        .canonicalize()
+        .map(|p| display_path(&p))
+        .unwrap_or_else(|_| display_path(&dest));
+    Ok(shown)
 }
 
 fn list_downloads_walk(root: &Path, caps: WalkCaps) -> ListDownloadsResult {
@@ -940,6 +1029,135 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("missing"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_download_path_renames_a_nested_file_and_keeps_relative_dir() {
+        let dir = temp_dir("dl-rename-nested");
+        let downloads = dir.join("downloads");
+        let nested = downloads.join("prints").join("boats");
+        fs::create_dir_all(&nested).unwrap();
+        let file = nested.join("hull.stl");
+        fs::write(&file, b"mesh").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let before_path = reveal_download_in_folder(&db, &file.to_string_lossy()).unwrap();
+        let new_path =
+            rename_download_path_in_saved_folder(&db, &file.to_string_lossy(), "bow").unwrap();
+        assert!(new_path.ends_with("bow.stl"), "{new_path}");
+        assert!(!before_path.exists() || before_path != PathBuf::from(&new_path));
+        assert!(Path::new(&new_path).exists());
+        let (rows, _) = ok(list_downloads(&db).unwrap());
+        let row = rows.iter().find(|row| row.name == "bow.stl").unwrap();
+        assert_eq!(row.relative_dir, with_native_separators("prints/boats", cfg!(windows)));
+        assert_eq!(row.absolute_path, new_path);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_download_path_rejects_outside_collision_and_invalid_names() {
+        let dir = temp_dir("dl-rename-guards");
+        let downloads = dir.join("downloads");
+        let outside = dir.join("outside");
+        fs::create_dir_all(&downloads).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let inside = downloads.join("a.stl");
+        let sibling = downloads.join("b.stl");
+        let folder = downloads.join("taken");
+        fs::write(&inside, b"a").unwrap();
+        fs::write(&sibling, b"b").unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        let away = outside.join("away.stl");
+        fs::write(&away, b"x").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let outside_err =
+            rename_download_path_in_saved_folder(&db, &away.to_string_lossy(), "nope").unwrap_err();
+        assert!(outside_err.contains("outside"), "{outside_err}");
+        let collision = rename_download_path_in_saved_folder(&db, &inside.to_string_lossy(), "b")
+            .unwrap_err();
+        assert!(collision.contains("already in this folder"), "{collision}");
+        let folder_hit =
+            rename_download_path_in_saved_folder(&db, &inside.to_string_lossy(), "taken").unwrap_err();
+        assert!(folder_hit.contains("already in this folder"), "{folder_hit}");
+        let invalid = rename_download_path_in_saved_folder(&db, &inside.to_string_lossy(), "a:b").unwrap_err();
+        assert!(!invalid.is_empty());
+        let traversal =
+            rename_download_path_in_saved_folder(&db, &inside.to_string_lossy(), "..\\x.stl").unwrap_err();
+        assert!(!traversal.is_empty());
+        let same =
+            rename_download_path_in_saved_folder(&db, &inside.to_string_lossy(), "a.stl").unwrap();
+        assert!(same.ends_with("a.stl"));
+        assert!(inside.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_download_path_allows_case_only_change_and_rejects_case_collision() {
+        let dir = temp_dir("dl-rename-case");
+        let downloads = dir.join("downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let model = downloads.join("Model.stl");
+        let other = downloads.join("model.stl");
+        fs::write(&model, b"m").unwrap();
+        fs::write(&other, b"o").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let err = rename_download_path_in_saved_folder(&db, &model.to_string_lossy(), "MODEL.stl")
+            .unwrap_err();
+        assert!(err.contains("already in this folder"), "{err}");
+        fs::remove_file(&other).unwrap();
+        let renamed =
+            rename_download_path_in_saved_folder(&db, &model.to_string_lossy(), "model.stl").unwrap();
+        assert!(
+            renamed.eq_ignore_ascii_case(model.to_string_lossy().as_ref())
+                || renamed.ends_with("model.stl")
+        );
+        assert!(Path::new(&renamed).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_download_path_archive_extension_rules() {
+        let dir = temp_dir("dl-rename-zip");
+        let downloads = dir.join("downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let pack = downloads.join("pack.zip");
+        let other = downloads.join("bundle.zip");
+        fs::write(&pack, b"z").unwrap();
+        fs::write(&other, b"z").unwrap();
+        let db = open_db(&dir);
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let stem = rename_download_path_in_saved_folder(&db, &pack.to_string_lossy(), "pack-v2").unwrap();
+        assert!(stem.ends_with("pack-v2.zip"), "{stem}");
+        let nested_ext =
+            rename_download_path_in_saved_folder(&db, &other.to_string_lossy(), "pack.7z").unwrap();
+        assert!(nested_ext.ends_with("pack.7z.zip"), "{nested_ext}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_download_path_requires_saved_folder_and_rejects_directories() {
+        let dir = temp_dir("dl-rename-root");
+        let downloads = dir.join("downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let sub = downloads.join("nested");
+        fs::create_dir_all(&sub).unwrap();
+        let missing_file = downloads.join("gone.stl");
+        let db = open_db(&dir);
+        let err = rename_download_path_in_saved_folder(&db, &missing_file.to_string_lossy(), "x.stl")
+            .unwrap_err();
+        assert!(err.contains("Downloads"), "{err}");
+        set_downloads_folder(&db, Some(downloads.to_string_lossy().to_string())).unwrap();
+        let dir_err = rename_download_path_in_saved_folder(&db, &sub.to_string_lossy(), "nested2")
+            .unwrap_err();
+        assert!(dir_err.contains("folder"), "{dir_err}");
+        fs::remove_dir_all(&downloads).unwrap();
+        let missing_root =
+            rename_download_path_in_saved_folder(&db, &missing_file.to_string_lossy(), "x.stl")
+                .unwrap_err();
+        assert!(missing_root.contains("missing"), "{missing_root}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

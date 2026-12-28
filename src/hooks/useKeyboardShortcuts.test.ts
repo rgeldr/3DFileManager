@@ -58,6 +58,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
     setDownloadsSelected: vi.fn(),
     setError: vi.fn(),
+    openRenameDownload: vi.fn(),
     ...overrides,
   };
 }
@@ -202,6 +203,48 @@ describe("useKeyboardShortcuts", () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     });
     expect(recycleDownloadPaths).not.toHaveBeenCalled();
+  });
+
+  it("opens rename on F2 when exactly one download is selected", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    const props = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).toHaveBeenCalledWith("C:\\Users\\me\\Downloads\\boat.stl");
+  });
+
+  it("ignores F2 with zero or multiple downloads selected", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    const empty = baseProps({
+      browse: { type: "downloads" },
+      downloadsSelected: [],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(empty));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+
+    const multi = baseProps({
+      browse: { type: "downloads" },
+      downloadsSelected: ["C:\\a.stl", "C:\\b.stl"],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(multi));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
   });
 
   it("does not recycle downloads when the context menu or a dialog is open", () => {

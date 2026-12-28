@@ -35,19 +35,27 @@ export function useKeyboardShortcuts(s: {
   refreshDownloads: () => Promise<import("../types").ListDownloadsResult>;
   setDownloadsSelected: (value: string[] | ((previous: string[]) => string[])) => void;
   setError: (message: string) => void;
+  openRenameDownload: (path: string) => void;
 }) {
   const {
     browse, dialogOpen, folderTagTarget, fileMenu, downloadsMenu, downloadsSelected, selected,
     openDeleteFolderConfirm, files, runDiskOp, setSelected, refreshLists, refreshDownloads,
-    setDownloadsSelected, setError,
+    setDownloadsSelected, setError, openRenameDownload,
   } = s;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const typing = isTypingTarget(event.target);
       const blocked = Boolean(dialogOpen || folderTagTarget || fileMenu || downloadsMenu);
       if (browse.type === "downloads") {
-        if (event.key !== "Delete" || typing || blocked) return;
+        if (typing || blocked) return;
         if (deleteKeyFocus(event.target) !== "grid") return;
+        if (event.key === "F2") {
+          if (downloadsSelected.length !== 1) return;
+          event.preventDefault();
+          openRenameDownload(downloadsSelected[0]);
+          return;
+        }
+        if (event.key !== "Delete") return;
         if (downloadsSelected.length === 0) return;
         event.preventDefault();
         runDownloadsRecycle({
@@ -116,5 +124,6 @@ export function useKeyboardShortcuts(s: {
     selected,
     setDownloadsSelected,
     setError,
+    openRenameDownload,
   ]);
 }

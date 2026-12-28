@@ -268,6 +268,27 @@
     }
 
     #[test]
+    fn rename_download_path_work_renames_inside_and_rejects_outside() {
+        let (dir, db) = scratch_downloads("rename-work");
+        let inside = dir.join("downloads").join("model.stl");
+        let outside = dir.join("escape.stl");
+        std::fs::write(&outside, b"nope").unwrap();
+        let outcome = rename_download_path_work(
+            &db,
+            &inside.to_string_lossy(),
+            "renamed",
+        )
+        .unwrap();
+        assert!(!outcome.cancelled);
+        assert!(outcome.new_path.ends_with("renamed.stl"), "{}", outcome.new_path);
+        assert!(!inside.exists());
+        let err = rename_download_path_work(&db, &outside.to_string_lossy(), "x.stl").unwrap_err();
+        assert!(err.contains("outside"), "{err}");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn recycle_download_paths_work_errors_when_saved_folder_is_missing() {
         let (dir, db) = scratch_downloads("recycle-missing-root");
         let inside = dir.join("downloads").join("model.stl");

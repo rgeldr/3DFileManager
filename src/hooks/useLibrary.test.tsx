@@ -35,6 +35,7 @@ const api = {
   listDownloads: vi.fn(),
   setDownloadsFolder: vi.fn(),
   applyBulkMeta: vi.fn(),
+  renameDownloadPath: vi.fn(),
 };
 
 vi.mock("../api", () => ({
@@ -1062,6 +1063,40 @@ describe("useLibrary", () => {
       result.current.openRenameFolderPrompt(99);
     });
     expect(result.current.namePrompt).toBeNull();
+  });
+
+  it("opens a Downloads rename prompt with the row full name", async () => {
+    api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
+    mockCatalog();
+    api.listDownloads.mockResolvedValue({
+      status: "ok",
+      truncated: false,
+      rows: [
+        {
+          name: "hull.stl",
+          relativeDir: "prints",
+          ext: "stl",
+          sizeBytes: 1,
+          mtime: 1,
+          absolutePath: "/downloads/prints/hull.stl",
+        },
+      ],
+    });
+    api.renameDownloadPath.mockResolvedValue({ cancelled: false, newPath: "/downloads/prints/bow.stl" });
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.setBrowse({ type: "downloads" });
+    });
+    await waitFor(() => expect(result.current.downloadsList.status).toBe("ok"));
+    act(() => {
+      result.current.openRenameDownload("/downloads/prints/hull.stl");
+    });
+    expect(result.current.namePrompt?.value).toBe("hull.stl");
+    await act(async () => {
+      result.current.namePrompt?.onOk("bow");
+    });
+    expect(api.renameDownloadPath).toHaveBeenCalledWith("/downloads/prints/hull.stl", "bow");
   });
 
   it("ignores rename file prompts for missing files", async () => {

@@ -2,7 +2,9 @@
 
 Planning only. No application code in this change.
 
-**Status:** awaiting Jason approval.
+**Status:** approved (Jason, 2026-12-28).
+
+**Approved answers:** Q1a listed files/archives only; Q2 collision error; **Q3 add F2 in Downloads** (single selected row, not typing in input/textarea/dialog); Q4 `cancellable: false`; Q5 keep `rename_parts`; Q6 keep `NamePromptDialog`; Q7 hide Rename on multi-select.
 
 **Global constraints for the implementation PR:**
 
@@ -54,7 +56,8 @@ The library catalog already renames files via **Rename** on `FileContextMenu` â†
 2. Reuse `NamePromptDialog` through `openRenameDownload(path: string)` on `LibraryModel`, mirroring `openRenameFile`.
 3. New backend command: contain the path, validate the new name, rename on disk, return the new display path.
 4. After success: `refreshDownloads()`, then replace the old path in `downloadsSelected` with the returned path so the row, selection, and inspector stay aligned.
-5. Unit tests (Rust + Vitest) and graph-coverage on changed symbols.
+5. **F2** renames the single `downloadsSelected` path when the Downloads grid is focused and no dialog/menu blocks shortcuts (Q3).
+6. Unit tests (Rust + Vitest) and graph-coverage on changed symbols.
 
 ### Default product scope
 
@@ -68,7 +71,7 @@ Downloads **subfolders are not rows**. Renaming a folder that appears only in th
 - Renaming the saved Downloads root (the settings path would go stale).
 - Catalog/database updates.
 - Bulk rename.
-- F2 (the catalog grid has no F2 rename).
+- F2 in the catalog grid (catalog has no F2 rename; Downloads adds F2 per Q3).
 - Changing `recycle_paths`, `rename_file`, or `rename_folder`.
 
 ---
@@ -175,7 +178,7 @@ Use `rename_parts` with the source fileâ€™s current extension:
 | Layer | Files |
 | --- | --- |
 | UI | `src/components/dialogs/DownloadsContextMenu.tsx`, `src/components/dialogs/DownloadsContextMenu.test.tsx` |
-| Hooks / lib | `src/hooks/useLibrary.ts`, `src/hooks/useLibrary.test.tsx`, `src/lib/downloadsRename.ts`, `src/lib/downloadsRename.test.ts` |
+| Hooks / lib | `src/hooks/useLibrary.ts`, `src/hooks/useLibrary.test.tsx`, `src/hooks/useKeyboardShortcuts.ts`, `src/hooks/useKeyboardShortcuts.test.ts`, `src/lib/downloadsRename.ts`, `src/lib/downloadsRename.test.ts` |
 | API | `src/api.ts`, `src/api.test.ts` |
 | Rust | `src-tauri/src/downloads.rs` (helper + tests in that module), `src-tauri/src/commands/downloads.rs`, `src-tauri/src/commands/tests_downloads.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/commands/tests_library_events.rs` |
 
@@ -270,7 +273,7 @@ Second pass against the repository (this revision):
 
 ## Implementation PR checklist
 
-- [ ] Jason approves the plan (or replies `defaults` / overrides)
+- [x] Jason approves the plan (defaults + Q3 F2)
 - [ ] Failing tests first, then implementation
 - [ ] `npm run test:unit` (80%+ gates)
 - [ ] `cargo test --lib`; rust coverage floors unchanged; no command harness
