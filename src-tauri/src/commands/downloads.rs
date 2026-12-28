@@ -13,6 +13,25 @@ pub(crate) fn reveal_download_path_work(db: &AppDb, path: &str) -> Result<std::p
     crate::downloads::reveal_download_in_folder(db, path)
 }
 
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RenameDownloadOutcome {
+    cancelled: bool,
+    new_path: String,
+}
+
+pub(crate) fn rename_download_path_work(
+    db: &AppDb,
+    path: &str,
+    name: &str,
+) -> Result<RenameDownloadOutcome, String> {
+    let new_path = crate::downloads::rename_download_path_in_saved_folder(db, path, name)?;
+    Ok(RenameDownloadOutcome {
+        cancelled: false,
+        new_path,
+    })
+}
+
 pub(crate) fn recycle_download_paths_work(
     db: &AppDb,
     paths: &[String],
@@ -71,6 +90,23 @@ async fn list_downloads(app: AppHandle) -> Result<crate::downloads::ListDownload
         list_downloads_work(&db)
     })
     .await
+}
+
+#[tauri::command]
+async fn rename_download_path(
+    app: AppHandle,
+    window: WebviewWindow,
+    path: String,
+    name: String,
+) -> Result<RenameDownloadOutcome, String> {
+    let source = window.label().to_string();
+    let _timer = CommandTimer::start("rename_download_path");
+    let result = block_on_disk(&app, move |db, _cancel, _handle| {
+        rename_download_path_work(db, &path, &name)
+    })
+    .await?;
+    emit_library_changed(&app, LibraryChangeKind::Files, &source);
+    Ok(result)
 }
 
 #[tauri::command]

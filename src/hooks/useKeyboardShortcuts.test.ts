@@ -58,6 +58,8 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     refreshDownloads: vi.fn(async () => ({ status: "unset" as const })),
     setDownloadsSelected: vi.fn(),
     setError: vi.fn(),
+    openRenameDownload: vi.fn(),
+    libraryBusy: { current: false },
     ...overrides,
   };
 }
@@ -202,6 +204,164 @@ describe("useKeyboardShortcuts", () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     });
     expect(recycleDownloadPaths).not.toHaveBeenCalled();
+  });
+
+  it("opens rename on F2 when exactly one download is selected", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    const props = baseProps({
+      browse: { type: "downloads" },
+      selected: [],
+      downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(props));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).toHaveBeenCalledWith("C:\\Users\\me\\Downloads\\boat.stl");
+  });
+
+  it("ignores F2 while typing in a grid input", () => {
+    const openRenameDownload = vi.fn();
+    const typingGrid = document.createElement("div");
+    typingGrid.className = "grid-wrap";
+    const input = document.createElement("input");
+    typingGrid.appendChild(input);
+    document.body.appendChild(typingGrid);
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "downloads" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          openRenameDownload,
+        }),
+      ),
+    );
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 while a dialog is open", () => {
+    const tile = gridTarget();
+    const dialogRename = vi.fn();
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "downloads" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          dialogOpen: true,
+          openRenameDownload: dialogRename,
+        }),
+      ),
+    );
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(dialogRename).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 while the downloads context menu is open", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "downloads" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          downloadsMenu: { path: "C:\\Users\\me\\Downloads\\boat.stl" },
+          openRenameDownload,
+        }),
+      ),
+    );
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 while a disk job is running", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "downloads" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          libraryBusy: { current: true },
+          openRenameDownload,
+        }),
+      ),
+    );
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 when focus is outside the Downloads grid", () => {
+    const openRenameDownload = vi.fn();
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "downloads" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          openRenameDownload,
+        }),
+      ),
+    );
+    act(() => {
+      outside.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 outside the Downloads view", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    renderHook(() =>
+      useKeyboardShortcuts(
+        baseProps({
+          browse: { type: "root" },
+          downloadsSelected: ["C:\\Users\\me\\Downloads\\boat.stl"],
+          openRenameDownload,
+        }),
+      ),
+    );
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+  });
+
+  it("ignores F2 with zero or multiple downloads selected", () => {
+    const tile = gridTarget();
+    const openRenameDownload = vi.fn();
+    const empty = baseProps({
+      browse: { type: "downloads" },
+      downloadsSelected: [],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(empty));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
+
+    const multi = baseProps({
+      browse: { type: "downloads" },
+      downloadsSelected: ["C:\\a.stl", "C:\\b.stl"],
+      openRenameDownload,
+    });
+    renderHook(() => useKeyboardShortcuts(multi));
+    act(() => {
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+    expect(openRenameDownload).not.toHaveBeenCalled();
   });
 
   it("does not recycle downloads when the context menu or a dialog is open", () => {

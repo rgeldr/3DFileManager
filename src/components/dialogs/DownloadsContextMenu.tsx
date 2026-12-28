@@ -18,6 +18,7 @@ export function DownloadsContextMenu({
     runDiskOp,
     refreshDownloads,
     setDownloadsSelected,
+    openRenameDownload,
   } = app;
   useEffect(() => {
     if (!menu) return;
@@ -65,6 +66,18 @@ export function DownloadsContextMenu({
       >
         Show in Explorer
       </button>
+      {menu.selection.length === 1 ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            openRenameDownload(menu.selection[0]);
+          }}
+        >
+          Rename
+        </button>
+      ) : null}
       <button
         type="button"
         role="menuitem"
