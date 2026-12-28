@@ -438,6 +438,10 @@ export function useLibrary() {
   }, [runDiskOp]);
 
   const openRenameDownload = useCallback((path: string) => {
+    if (libraryBusy.current) {
+      setError(LIBRARY_JOB_BUSY_MESSAGE);
+      return;
+    }
     const list = downloadsListRef.current;
     let shown = path.replace(/^.*[/\\]/, "") || path;
     if (list.status === "ok") {

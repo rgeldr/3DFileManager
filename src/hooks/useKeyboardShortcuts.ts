@@ -36,11 +36,12 @@ export function useKeyboardShortcuts(s: {
   setDownloadsSelected: (value: string[] | ((previous: string[]) => string[])) => void;
   setError: (message: string) => void;
   openRenameDownload: (path: string) => void;
+  libraryBusy: { current: boolean };
 }) {
   const {
     browse, dialogOpen, folderTagTarget, fileMenu, downloadsMenu, downloadsSelected, selected,
     openDeleteFolderConfirm, files, runDiskOp, setSelected, refreshLists, refreshDownloads,
-    setDownloadsSelected, setError, openRenameDownload,
+    setDownloadsSelected, setError, openRenameDownload, libraryBusy,
   } = s;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -50,7 +51,7 @@ export function useKeyboardShortcuts(s: {
         if (typing || blocked) return;
         if (deleteKeyFocus(event.target) !== "grid") return;
         if (event.key === "F2") {
-          if (downloadsSelected.length !== 1) return;
+          if (libraryBusy.current || downloadsSelected.length !== 1) return;
           event.preventDefault();
           openRenameDownload(downloadsSelected[0]);
           return;
@@ -125,5 +126,6 @@ export function useKeyboardShortcuts(s: {
     setDownloadsSelected,
     setError,
     openRenameDownload,
+    libraryBusy,
   ]);
 }

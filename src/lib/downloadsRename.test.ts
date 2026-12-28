@@ -17,6 +17,13 @@ describe("downloadRenameLabels", () => {
       success: 'Renamed "bow"',
     });
   });
+
+  it("falls back to the path and basename when the typed name is blank", () => {
+    expect(downloadRenameLabels("boat.stl", "   ")).toEqual({
+      title: 'Renaming "boat.stl"...',
+      success: 'Renamed "boat.stl"',
+    });
+  });
 });
 
 describe("runDownloadsRename", () => {
@@ -59,8 +66,12 @@ describe("runDownloadsRename", () => {
       expect(renameDownloadPath).toHaveBeenCalledWith("C:\\Users\\me\\Downloads\\boat.stl", "bow"),
     );
     await waitFor(() => expect(refreshDownloads).toHaveBeenCalled());
+    expect(runDiskOp).toHaveBeenCalledWith(expect.objectContaining({ cancellable: false }));
     const updater = setDownloadsSelected.mock.calls[0][0] as (previous: string[]) => string[];
-    expect(updater(["C:\\Users\\me\\Downloads\\boat.stl"])).toEqual(["C:\\Users\\me\\Downloads\\bow.stl"]);
+    expect(updater(["C:\\Users\\me\\Downloads\\boat.stl", "C:\\keep.zip"])).toEqual([
+      "C:\\Users\\me\\Downloads\\bow.stl",
+      "C:\\keep.zip",
+    ]);
   });
 
   it("leaves selection unchanged when refresh fails", async () => {

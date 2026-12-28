@@ -13,7 +13,7 @@ pub(crate) fn reveal_download_path_work(db: &AppDb, path: &str) -> Result<std::p
     crate::downloads::reveal_download_in_folder(db, path)
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RenameDownloadOutcome {
     cancelled: bool,

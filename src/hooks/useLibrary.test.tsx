@@ -1093,10 +1093,61 @@ describe("useLibrary", () => {
       result.current.openRenameDownload("/downloads/prints/hull.stl");
     });
     expect(result.current.namePrompt?.value).toBe("hull.stl");
+    act(() => {
+      result.current.setDownloadsSelected(["/downloads/prints/hull.stl"]);
+    });
+    api.listDownloads.mockResolvedValue({
+      status: "ok",
+      truncated: false,
+      rows: [
+        {
+          name: "bow.stl",
+          relativeDir: "prints",
+          ext: "stl",
+          sizeBytes: 1,
+          mtime: 1,
+          absolutePath: "/downloads/prints/bow.stl",
+        },
+      ],
+    });
     await act(async () => {
       result.current.namePrompt?.onOk("bow");
     });
     expect(api.renameDownloadPath).toHaveBeenCalledWith("/downloads/prints/hull.stl", "bow");
+    await waitFor(() => expect(result.current.downloadsSelected).toEqual(["/downloads/prints/bow.stl"]));
+    expect(api.listDownloads.mock.calls.length).toBeGreaterThan(1);
+    expect(result.current.downloadsList.status).toBe("ok");
+    expect(result.current.selectedDownloadRow?.name).toBe("bow.stl");
+    expect(result.current.selectedDownloadRow?.relativeDir).toBe("prints");
+  });
+
+  it("uses the path basename when the Downloads rename row is missing", async () => {
+    api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
+    mockCatalog();
+    api.listDownloads.mockResolvedValue({ status: "ok", truncated: false, rows: [] });
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.setBrowse({ type: "downloads" });
+    });
+    await waitFor(() => expect(result.current.downloadsList.status).toBe("ok"));
+    act(() => {
+      result.current.openRenameDownload("/downloads/prints/orphan.stl");
+    });
+    expect(result.current.namePrompt?.value).toBe("orphan.stl");
+  });
+
+  it("does not open Downloads rename while a disk job is running", async () => {
+    api.bootstrap.mockResolvedValue({ settings, folders: [], missingCount: 0 });
+    mockCatalog();
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.libraryBusy.current = true;
+      result.current.openRenameDownload("/downloads/hull.stl");
+    });
+    expect(result.current.namePrompt).toBeNull();
+    expect(result.current.error).toMatch(/already running/);
   });
 
   it("ignores rename file prompts for missing files", async () => {
