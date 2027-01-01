@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileRow } from "../types";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { api } from "../api";
+import { formatFileDate } from "./FileGridRows";
 import { Inspector, PinIcon } from "./Inspector";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -562,6 +563,119 @@ describe("inspector print lifecycle", () => {
     );
     expect(screen.getByLabelText("Notes")).toHaveProperty("value", "draft notes");
     expect(await screen.findByText(/failed ×1/)).toBeTruthy();
+  });
+});
+
+describe("inspector last modified", () => {
+  it("shows Last Modified between Notes and Print status with formatFileDate output", () => {
+    const row = { ...file(), mtime: 1_700_000_000 };
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={row}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("Last Modified")).toBeTruthy();
+    expect(screen.getByText(formatFileDate(row.mtime))).toBeTruthy();
+    const notes = screen.getByLabelText("Notes");
+    const printStatus = screen.getByLabelText("Print status");
+    const modified = screen.getByText("Last Modified");
+    expect(
+      notes.compareDocumentPosition(modified) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      modified.compareDocumentPosition(printStatus) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Last Modified" })).toBeNull();
+  });
+
+  it("shows Unknown when mtime is zero", () => {
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={{ ...file(), mtime: 0 }}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("Unknown")).toBeTruthy();
+    expect(screen.queryByText(formatFileDate(0))).toBeNull();
+  });
+
+  it("hides Last Modified when no file is selected", () => {
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={null}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(/Select a file to edit its details and preview/)).toBeTruthy();
+    expect(screen.queryByText("Last Modified")).toBeNull();
+  });
+
+  it("updates the displayed date when file mtime changes on rerender", () => {
+    const { rerender } = render(
+      <ThemeProvider>
+        <Inspector
+          file={{ ...file(), mtime: 1_700_000_000 }}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(formatFileDate(1_700_000_000))).toBeTruthy();
+    rerender(
+      <ThemeProvider>
+        <Inspector
+          file={{ ...file(), mtime: 1_700_000_100 }}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(formatFileDate(1_700_000_100))).toBeTruthy();
   });
 });
 
