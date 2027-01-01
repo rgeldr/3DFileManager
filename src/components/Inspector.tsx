@@ -7,6 +7,7 @@ import { PRINT_STATUSES, printStatusLabel } from "../lib/printStatus";
 import { appendCommaTags, commaTagOptions, tagFieldKey } from "../lib/commaTags";
 import { displayTagColor } from "../lib/tagColor";
 import { TagChip } from "./TagChip";
+import { formatFileDate } from "./FileGridRows";
 import { Viewer } from "./Viewer";
 
 export function PinIcon({ pinned }: { pinned: boolean }) {
@@ -248,6 +249,10 @@ export function Inspector({
         <label>
           Notes
           <textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        </label>
+        <label>
+          Last Modified
+          <span>{file.mtime > 0 ? formatFileDate(file.mtime) : "Unknown"}</span>
         </label>
         <label>
           Print status

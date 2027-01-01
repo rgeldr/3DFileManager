@@ -263,7 +263,7 @@ Default path adds **no new Rust production code**. Existing Rust coverage for mt
 
 **Success criteria**
 
-- One selected library file, panel pinned: **File last modified date** appears between Notes and Print status, local short date and time, read-only.
+- One selected library file, panel pinned: **Last Modified** appears between Notes and Print status, local short date and time, read-only.
 - `mtime === 0` shows **Unknown**.
 - Multi-select / no selection / unpinned: no date field.
 - Details **Date modified** column and sort stay unchanged.
