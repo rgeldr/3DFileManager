@@ -620,7 +620,7 @@ describe("inspector last modified", () => {
     expect(screen.queryByText(formatFileDate(0))).toBeNull();
   });
 
-  it("hides Last Modified when no file is selected", () => {
+  it("hides Last Modified when no file is selected, including multi-select", () => {
     render(
       <ThemeProvider>
         <Inspector
@@ -676,6 +676,48 @@ describe("inspector last modified", () => {
       </ThemeProvider>,
     );
     expect(screen.getByText(formatFileDate(1_700_000_100))).toBeTruthy();
+  });
+
+  it("hides Last Modified when the inspector is unpinned", () => {
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={file()}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned={false}
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.queryByText("Last Modified")).toBeNull();
+  });
+
+  it("still shows the stored date when the row is marked missing", () => {
+    const row = { ...file(), missing: true, mtime: 1_700_000_000 };
+    render(
+      <ThemeProvider>
+        <Inspector
+          file={row}
+          folders={[]}
+          creators={[]}
+          knownTags={[]}
+          previewHeight={240}
+          onPreviewHeight={() => undefined}
+          pinned
+          onPinnedChange={() => undefined}
+          onSave={() => undefined}
+          onDelete={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("Last Modified")).toBeTruthy();
+    expect(screen.getByText(formatFileDate(row.mtime))).toBeTruthy();
   });
 });
 
