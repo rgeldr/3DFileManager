@@ -2,7 +2,7 @@
 
 Planning only. No application code in this change.
 
-**Status:** awaiting Jason approval.
+**Status:** approved by Jason (2027-01-01). **Q1 override:** inspector label is exactly **Last Modified**; grid column **Date modified** unchanged. **Q2–Q9:** defaults.
 
 **Global constraints for the implementation PR:**
 
@@ -186,7 +186,7 @@ Live-on-open would need a new Tauri command, containment checks, LAN branching, 
 
 In `Inspector.tsx`, between the **Notes** label and the **Print status** label, add a read-only field:
 
-- Label: **File last modified date**
+- Label: **Last Modified** (approved label; grid stays **Date modified**)
 - Value: `formatFileDate(file.mtime)` when `file.mtime > 0`
 - When `file.mtime === 0`: **Unknown** (do not call `formatFileDate(0)`, which prints the epoch)
 - No `<input>`. Use a `<span>` (or equivalent) inside a `<label>` so spacing matches the other fields
@@ -250,7 +250,7 @@ Default path adds **no new Rust production code**. Existing Rust coverage for mt
 
 | Step | Failing test first | Then implement |
 | --- | --- | --- |
-| 1 | `Inspector.test.tsx`: pinned inspector with one file shows the label **File last modified date**. In document order it sits after **Notes** and before **Print status**. | Field in `Inspector.tsx` |
+| 1 | `Inspector.test.tsx`: pinned inspector with one file shows the label **Last Modified**. In document order it sits after **Notes** and before **Print status**. | Field in `Inspector.tsx` |
 | 2 | Same file: the value equals `formatFileDate(file.mtime)` for a known `mtime` (for example `1_700_000_000`). The value is not an editable textbox. | Format with existing helper |
 | 3 | Same file: `mtime: 0` shows **Unknown**, and does not show the epoch string from `formatFileDate(0)`. | Zero branch |
 | 4 | Same file: rerender with a different `mtime` updates the text. | Bind to `file.mtime` |
@@ -288,8 +288,8 @@ Default path adds **no new Rust production code**. Existing Rust coverage for mt
 
 Reply **defaults** to accept every proposed default.
 
-1. **Q1 — Label.** Use **File last modified date**, or match the grid’s **Date modified**?  
-   **Default:** **File last modified date** in the panel. Leave the grid column name unchanged.
+1. **Q1 — Label.** Use **Last Modified**, **File last modified date**, or match the grid’s **Date modified**?  
+   **Approved:** **Last Modified** in the inspector only. Grid column **Date modified** unchanged.
 
 2. **Q2 — Folder of many files.** Show the selected file’s mtime, the newest mtime among files in that folder, or the folder directory’s own mtime?  
    **Default:** selected file only. The catalog has no folder mtime, and the panel edits one file.
