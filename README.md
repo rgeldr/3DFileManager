@@ -104,9 +104,7 @@ npm run tauri build
 
 `npm run tauri dev` runs the app against the Vite server on port 1420. `npm run tauri build` runs `npm run version:check` and `npm run build` before the Rust build.
 
-Versions are `YY.MM.N` (for example `26.11.2`) and must match in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`. `npm run version:check` requires that `YY.MM` is the current month. `npm run version:bump` increments `N` in the current month, or starts at `.1` when the month changes.
-
-The updater accepts only valid semver. `26.11.2` works. A January version written as `26.01.1` does not, because of the leading zero.
+Versions are `YY.M.N` (for example `26.11.2` or `27.1.1`) and must match in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`. The month is `1`–`12` without a leading zero so Cargo and Tauri accept the version as semver. `npm run version:check` requires that `YY.M` is the current month. `npm run version:bump` increments `N` in the current month, or starts at `.1` when the month changes.
 
 ## Release
 
@@ -149,7 +147,7 @@ After the workflows in `.github/workflows/` are on `main`, you can publish from 
 1. Configure the repository:
    - **Settings → Secrets and variables → Actions:** add `TAURI_SIGNING_PRIVATE_KEY` as the **key file contents** (the same text `Get-Content -Raw` prints). A path on your PC does not exist on the runner. Add `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` only when the key is password-protected. The release job stops immediately if the private key secret is missing, before the build.
    - **Settings → Actions → General → Workflow permissions:** allow **Read and write permissions**. CI sets `contents: read`. The release workflow sets `contents: write` so it can create the Release.
-2. Bump the version, merge that commit to `main`, then tag and push. Tags have **no** `v` prefix and must be `YY.MM.N` (for example `26.12.1`, not `v26.12.1` or `26.12.1-rc`). Other tags do not start the release workflow.
+2. Bump the version, merge that commit to `main`, then tag and push. Tags have **no** `v` prefix and must be `YY.M.N` (for example `26.12.1` or `27.1.1`, not `v26.12.1` or `26.12.1-rc`). Other tags do not start the release workflow.
 
 ```powershell
 npm run version:bump
@@ -166,7 +164,7 @@ Replace `26.12.1` with the version `npm run version:bump` printed. Pushing that 
 
 **Pull requests and pushes to `main`** run **CI** on `windows-latest` (`npm test`, `npm run test:unit`, `cargo test`) without signing secrets.
 
-To publish without pushing a tag first, run the **Release** workflow manually (`workflow_dispatch`) on the commit you want to ship. Set **version** to that commit’s `YY.MM.N`. This creates the GitHub Release and tag; it is not a side-effect-free dry run. The workflow fails if **version** does not match `package.json`, `tauri.conf.json`, and `Cargo.toml`.
+To publish without pushing a tag first, run the **Release** workflow manually (`workflow_dispatch`) on the commit you want to ship. Set **version** to that commit’s `YY.M.N`. This creates the GitHub Release and tag; it is not a side-effect-free dry run. The workflow fails if **version** does not match `package.json`, `tauri.conf.json`, and `Cargo.toml`.
 
 ## Tests
 

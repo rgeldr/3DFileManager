@@ -6,7 +6,7 @@ export function parseAppVersion(value: string): [number, number, number] | null 
 }
 
 /**
- * True when `latest` is a newer YY.MM.N release than `current`.
+ * True when `latest` is a newer YY.M.N release than `current`.
  * Comparison is numeric, matching semver, so 26.10.26 is newer than 26.10.9.
  * Returns null when either value is not three numeric parts.
  */

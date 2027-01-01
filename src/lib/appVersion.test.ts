@@ -21,4 +21,9 @@ describe("app version", () => {
     expect(isNewerAppVersion("26.09.1", "26.9.1")).toBe(false);
     expect(isNewerAppVersion("latest", "26.10.26")).toBeNull();
   });
+
+  it("treats 27.1.1 as newer than 26.12.6 for the auto-updater", () => {
+    expect(isNewerAppVersion("27.1.1", "26.12.6")).toBe(true);
+    expect(isNewerAppVersion("26.12.6", "27.1.1")).toBe(false);
+  });
 });

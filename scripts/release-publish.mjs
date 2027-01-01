@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
-/** GitHub Actions tag filters for YY.MM.N (no v prefix). `+` is one or more of the preceding class. */
+/** GitHub Actions tag filters for YY.M.N (no v prefix, semver month 1–12). `+` is one or more of the preceding class. */
 export const releaseTagPatterns = [
-  "[0-9][0-9].0[1-9].[1-9]",
-  "[0-9][0-9].0[1-9].[1-9][0-9]+",
+  "[0-9][0-9].[1-9].[1-9]",
+  "[0-9][0-9].[1-9].[1-9][0-9]+",
   "[0-9][0-9].1[0-2].[1-9]",
   "[0-9][0-9].1[0-2].[1-9][0-9]+",
 ];

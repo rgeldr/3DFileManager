@@ -1,7 +1,40 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const versionPattern = /^(\d{2})\.(0[1-9]|1[0-2])\.([1-9]\d*)$/;
+/** YY.M.N — month 1–12 without a leading zero (valid semver). */
+export const versionPattern = /^(\d{2})\.(1[0-2]|[1-9])\.([1-9]\d*)$/;
+
+/** @returns {{ year: string, month: number, patch: number } | null} */
+export function parseProjectVersion(version) {
+  const match = versionPattern.exec(version);
+  if (!match) return null;
+  return { year: match[1], month: Number(match[2]), patch: Number(match[3]) };
+}
+
+/** @param {Date} [date] */
+export function currentPrefixAt(date = new Date()) {
+  const year = String(date.getFullYear() % 100).padStart(2, "0");
+  const month = date.getMonth() + 1;
+  return `${year}.${month}`;
+}
+
+/** True when `version` is YY.M.N for the calendar month of `date`. */
+export function isCurrentMonthVersion(version, date = new Date()) {
+  const parsed = parseProjectVersion(version);
+  if (!parsed) return false;
+  return `${parsed.year}.${parsed.month}` === currentPrefixAt(date);
+}
+
+/** Pure bump: same calendar month increments N; month rollover starts at .1 */
+export function bumpNextVersion(current, date = new Date()) {
+  const parsed = parseProjectVersion(current);
+  if (!parsed) throw new Error(`${current} is not YY.M.N`);
+  const prefix = currentPrefixAt(date);
+  const currentPrefix = `${parsed.year}.${parsed.month}`;
+  return currentPrefix === prefix
+    ? `${prefix}.${parsed.patch + 1}`
+    : `${prefix}.1`;
+}
 
 const files = {
   pkg: new URL("../package.json", import.meta.url),
@@ -16,10 +49,7 @@ function read(url) {
 }
 
 function currentPrefix() {
-  const now = new Date();
-  const year = String(now.getFullYear() % 100).padStart(2, "0");
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}.${month}`;
+  return currentPrefixAt();
 }
 
 function versions() {
@@ -45,17 +75,16 @@ function agreedVersion() {
     fail(`Versions differ:\n${Object.entries(found).map(([file, value]) => `  ${file}: ${value}`).join("\n")}`);
   }
   const version = values[0];
-  if (!versionPattern.test(version)) {
-    fail(`${version} is not YY.MM.N. Example: 26.10.1`);
+  if (!parseProjectVersion(version)) {
+    fail(`${version} is not YY.M.N. Example: 27.1.1 or 26.12.1`);
   }
   return version;
 }
 
 function check() {
   const version = agreedVersion();
-  const prefix = version.slice(0, 5);
   const expected = currentPrefix();
-  if (prefix !== expected) {
+  if (!isCurrentMonthVersion(version)) {
     fail(`${version} is not this month (${expected}). Run npm run version:bump`);
   }
   console.log(version);
@@ -126,11 +155,7 @@ export function replaceOnce(text, from, to) {
 
 function bump() {
   const current = agreedVersion();
-  const match = versionPattern.exec(current);
-  const prefix = currentPrefix();
-  const next = `${match[1]}.${match[2]}` === prefix
-    ? `${prefix}.${Number(match[3]) + 1}`
-    : `${prefix}.1`;
+  const next = bumpNextVersion(current);
 
   let updates;
   try {
