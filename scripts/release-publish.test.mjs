@@ -22,7 +22,7 @@ assert.equal(githubFilterMatches("main", "mainline"), false);
 assert.equal(githubFilterMatches("*.jsx?", "page.js"), true);
 assert.equal(githubFilterMatches("*.jsx?", "page.jsx"), true);
 
-for (const tag of ["26.12.1", "26.01.2", "26.09.1", "26.10.1", "26.12.10", "26.12.100"]) {
+for (const tag of ["26.12.1", "27.1.1", "26.1.2", "26.9.1", "26.10.1", "26.12.10", "26.12.100"]) {
   assert.equal(matchesReleaseTag(tag), true, tag);
 }
 for (const tag of [
@@ -31,6 +31,8 @@ for (const tag of [
   "26.12.1-rc",
   "26.13.1",
   "26.00.1",
+  "27.01.1",
+  "26.01.2",
   "26.12.0",
   "26.12",
   "6.12.1",

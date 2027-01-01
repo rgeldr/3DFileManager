@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { replaceOnce, replaceVersionNear, validateReleaseTag } from "./version.mjs";
+import {
+  bumpNextVersion,
+  currentPrefixAt,
+  parseProjectVersion,
+  replaceOnce,
+  replaceVersionNear,
+  validateReleaseTag,
+} from "./version.mjs";
 
 const lf = `{
   "name": "3d-file-library",
@@ -97,5 +104,23 @@ assert.equal(fromEnv.status, 0, fromEnv.stderr);
 
 const argvWins = runCheckTag(["0.0.0"], { GITHUB_REF_NAME: projectVersion });
 assert.notEqual(argvWins.status, 0);
+
+const jan2027 = new Date("2027-01-15T12:00:00Z");
+assert.equal(currentPrefixAt(jan2027), "27.1");
+
+const dec2026 = new Date("2026-12-15T12:00:00Z");
+assert.equal(currentPrefixAt(dec2026), "26.12");
+
+assert.deepEqual(parseProjectVersion("27.1.1"), { year: "27", month: 1, patch: 1 });
+assert.deepEqual(parseProjectVersion("26.12.6"), { year: "26", month: 12, patch: 6 });
+assert.equal(parseProjectVersion("27.01.1"), null);
+assert.equal(parseProjectVersion("26.09.1"), null);
+assert.equal(parseProjectVersion("26.12.0"), null);
+
+assert.equal(bumpNextVersion("26.12.6", jan2027), "27.1.1");
+assert.equal(bumpNextVersion("27.1.1", jan2027), "27.1.2");
+assert.equal(bumpNextVersion("26.12.10", dec2026), "26.12.11");
+
+assert.deepEqual(validateReleaseTag("27.1.1", "27.1.1"), { ok: true, tag: "27.1.1" });
 
 console.log("version.test.mjs ok");

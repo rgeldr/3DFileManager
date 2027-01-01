@@ -3,16 +3,16 @@ name: Release
 on:
   push:
     tags:
-      # YY.MM.N with no v prefix. Month is 01-09 or 10-12. N starts at 1.
+      # YY.M.N with no v prefix. Month 1-9 or 10-12 (no leading zero). N starts at 1.
       # `+` means one or more of the preceding class (GitHub filter syntax, not regex).
-      - "[0-9][0-9].0[1-9].[1-9]"
-      - "[0-9][0-9].0[1-9].[1-9][0-9]+"
+      - "[0-9][0-9].[1-9].[1-9]"
+      - "[0-9][0-9].[1-9].[1-9][0-9]+"
       - "[0-9][0-9].1[0-2].[1-9]"
       - "[0-9][0-9].1[0-2].[1-9][0-9]+"
   workflow_dispatch:
     inputs:
       version:
-        description: YY.MM.N matching the checked-out app version. Publishes a Release for this commit; the tag does not need to exist yet.
+        description: YY.M.N matching the checked-out app version. Publishes a Release for this commit; the tag does not need to exist yet.
         required: true
       release_notes:
         description: Optional notes for latest.json. Blank uses "Release <version>".

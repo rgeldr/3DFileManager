@@ -27,4 +27,10 @@ mod tests {
         assert!("26.10.9" > "26.10.26");
         assert!(version("26.10.26") > version("26.10.9"));
     }
+
+    #[test]
+    fn january_release_is_newer_than_december() {
+        assert!(release_is_newer(&version("26.12.6"), &version("27.1.1")));
+        assert!(!release_is_newer(&version("27.1.1"), &version("26.12.6")));
+    }
 }
