@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import {
   bumpNextVersion,
   currentPrefixAt,
+  isCurrentMonthVersion,
   parseProjectVersion,
   replaceOnce,
   replaceVersionNear,
@@ -111,16 +112,42 @@ assert.equal(currentPrefixAt(jan2027), "27.1");
 const dec2026 = new Date("2026-12-15T12:00:00Z");
 assert.equal(currentPrefixAt(dec2026), "26.12");
 
+const oct2026 = new Date("2026-10-15T12:00:00Z");
+assert.equal(currentPrefixAt(oct2026), "26.10");
+
 assert.deepEqual(parseProjectVersion("27.1.1"), { year: "27", month: 1, patch: 1 });
 assert.deepEqual(parseProjectVersion("26.12.6"), { year: "26", month: 12, patch: 6 });
+assert.deepEqual(parseProjectVersion("26.10.1"), { year: "26", month: 10, patch: 1 });
+assert.deepEqual(parseProjectVersion("26.11.2"), { year: "26", month: 11, patch: 2 });
 assert.equal(parseProjectVersion("27.01.1"), null);
 assert.equal(parseProjectVersion("26.09.1"), null);
 assert.equal(parseProjectVersion("26.12.0"), null);
+assert.equal(parseProjectVersion("27.0.1"), null);
+assert.equal(parseProjectVersion("27.13.1"), null);
 
 assert.equal(bumpNextVersion("26.12.6", jan2027), "27.1.1");
 assert.equal(bumpNextVersion("27.1.1", jan2027), "27.1.2");
 assert.equal(bumpNextVersion("26.12.10", dec2026), "26.12.11");
+assert.equal(bumpNextVersion("26.10.2", oct2026), "26.10.3");
+assert.equal(bumpNextVersion("26.9.4", oct2026), "26.10.1");
+assert.throws(() => bumpNextVersion("27.01.1", jan2027), /not YY\.M\.N/);
+
+assert.equal(isCurrentMonthVersion("27.1.1", jan2027), true);
+assert.equal(isCurrentMonthVersion("27.1.2", jan2027), true);
+assert.equal(isCurrentMonthVersion("27.01.1", jan2027), false);
+assert.equal(isCurrentMonthVersion("26.12.6", jan2027), false);
+assert.equal(isCurrentMonthVersion("26.12.6", dec2026), true);
+assert.equal(isCurrentMonthVersion("26.12.11", dec2026), true);
+assert.equal(isCurrentMonthVersion("27.1.1", dec2026), false);
+assert.equal(isCurrentMonthVersion("26.10.1", oct2026), true);
+assert.equal(isCurrentMonthVersion("26.9.4", oct2026), false);
 
 assert.deepEqual(validateReleaseTag("27.1.1", "27.1.1"), { ok: true, tag: "27.1.1" });
+
+const checkCli = spawnSync(process.execPath, ["scripts/version.mjs", "check"], {
+  encoding: "utf8",
+});
+assert.equal(checkCli.status, 0, checkCli.stderr);
+assert.match(checkCli.stdout, new RegExp(`^${projectVersion}\\s*$`));
 
 console.log("version.test.mjs ok");

@@ -18,6 +18,13 @@ export function currentPrefixAt(date = new Date()) {
   return `${year}.${month}`;
 }
 
+/** True when `version` is YY.M.N for the calendar month of `date`. */
+export function isCurrentMonthVersion(version, date = new Date()) {
+  const parsed = parseProjectVersion(version);
+  if (!parsed) return false;
+  return `${parsed.year}.${parsed.month}` === currentPrefixAt(date);
+}
+
 /** Pure bump: same calendar month increments N; month rollover starts at .1 */
 export function bumpNextVersion(current, date = new Date()) {
   const parsed = parseProjectVersion(current);
@@ -76,10 +83,8 @@ function agreedVersion() {
 
 function check() {
   const version = agreedVersion();
-  const parsed = parseProjectVersion(version);
   const expected = currentPrefix();
-  const prefix = `${parsed.year}.${parsed.month}`;
-  if (prefix !== expected) {
+  if (!isCurrentMonthVersion(version)) {
     fail(`${version} is not this month (${expected}). Run npm run version:bump`);
   }
   console.log(version);
