@@ -12,6 +12,7 @@ import {
   renameSpacedReleaseFiles,
   updaterDownloadUrl,
 } from "./release-publish.mjs";
+import { parseProjectVersion } from "./version.mjs";
 
 assert.equal(githubFilterMatches("v[12].[0-9]+.[0-9]+", "v1.10.1"), true);
 assert.equal(githubFilterMatches("v[12].[0-9]+.[0-9]+", "v2.0.0"), true);
@@ -22,8 +23,9 @@ assert.equal(githubFilterMatches("main", "mainline"), false);
 assert.equal(githubFilterMatches("*.jsx?", "page.js"), true);
 assert.equal(githubFilterMatches("*.jsx?", "page.jsx"), true);
 
-for (const tag of ["26.12.1", "27.1.1", "26.1.2", "26.9.1", "26.10.1", "26.12.10", "26.12.100"]) {
+for (const tag of ["26.12.1", "27.1.1", "27.1.10", "26.1.2", "26.9.1", "26.10.1", "26.11.2", "27.10.1", "26.12.10", "26.12.100"]) {
   assert.equal(matchesReleaseTag(tag), true, tag);
+  assert.ok(parseProjectVersion(tag), tag);
 }
 for (const tag of [
   "v26.12.1",
@@ -41,6 +43,7 @@ for (const tag of [
   "26.",
 ]) {
   assert.equal(matchesReleaseTag(tag), false, tag);
+  assert.equal(parseProjectVersion(tag), null, tag);
 }
 
 const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
