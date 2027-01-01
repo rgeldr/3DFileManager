@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "file-library"
-version = "26.12.6"
+version = "27.01.1"
 dependencies = [
  "base64 0.22.1",
  "dirs 6.0.0",
