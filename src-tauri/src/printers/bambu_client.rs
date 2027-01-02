@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS, Transport};
+use tokio::sync::Notify;
 use serde_json::{Map, Value};
 
 use crate::printers::bambu::{
@@ -37,7 +38,8 @@ pub async fn test_bambu(
             *slot = Some(fingerprint);
         }
     };
-    let session = mqtt_session_with_pin(&printer_clone, &code, &cancel, &on_snapshot, &on_pin);
+    let refresh = Arc::new(Notify::new());
+    let session = mqtt_session_with_pin(&printer_clone, &code, &cancel, &refresh, &on_snapshot, &on_pin);
     match tokio::time::timeout(Duration::from_secs(12), session).await {
         Ok(Ok(())) => {
             let snap = seen.lock().ok().and_then(|slot| slot.clone());
@@ -60,6 +62,7 @@ pub async fn run_bambu_monitor(
     printer: PrinterConfig,
     access_code: String,
     cancel: Arc<AtomicBool>,
+    refresh: Arc<Notify>,
     on_snapshot: impl Fn(PrinterSnapshot) + Send + 'static,
     on_pin: impl Fn(String) + Send + 'static,
 ) {
@@ -74,6 +77,7 @@ pub async fn run_bambu_monitor(
             &printer,
             &access_code,
             &cancel,
+            &refresh,
             &|snapshot| {
                 saw_report_flag.store(true, Ordering::SeqCst);
                 on_snapshot(snapshot);
@@ -109,6 +113,7 @@ async fn mqtt_session_with_pin(
     printer: &PrinterConfig,
     access_code: &str,
     cancel: &AtomicBool,
+    refresh: &Notify,
     on_snapshot: &impl Fn(PrinterSnapshot),
     on_pin: &impl Fn(String),
 ) -> Result<(), String> {
@@ -150,43 +155,60 @@ async fn mqtt_session_with_pin(
         if cancel.load(Ordering::SeqCst) {
             break Ok(());
         }
-        let polled = tokio::time::timeout(Duration::from_secs(1), eventloop.poll()).await;
-        match polled {
-            Ok(Ok(event)) => {
-                if !pin_saved {
-                    if let Some(pin) = verifier.observed_pin() {
-                        on_pin(pin);
-                        pin_saved = true;
-                    }
-                }
-                if let Event::Incoming(Packet::Publish(publish)) = event {
-                    last_report = tokio::time::Instant::now();
-                    saw_report = true;
-                    if let Ok(value) = serde_json::from_slice::<Value>(&publish.payload) {
-                        merge_report(&mut cache, &value);
-                        revision += 1;
-                        on_snapshot(snapshot_from_cache(
-                            &printer.id,
-                            &cache,
-                            ConnectionState::Online,
-                            revision,
-                            now_secs(),
-                        ));
-                    }
+        tokio::select! {
+            biased;
+            _ = refresh.notified() => {
+                if let Err(err) = client
+                    .publish(
+                        request_topic(&printer.serial),
+                        QoS::AtLeastOnce,
+                        false,
+                        pushall_payload(),
+                    )
+                    .await
+                {
+                    break Err(redact_secret(&err.to_string(), Some(access_code)));
                 }
             }
-            Ok(Err(err)) => {
-                break Err(redact_secret(&err.to_string(), Some(access_code)));
-            }
-            Err(_) => {
-                if !saw_report && started.elapsed() > Duration::from_secs(15) {
-                    break Err(
-                        "Connected to Bambu MQTT, but no reports arrived. Check the serial number case."
-                            .into(),
-                    );
-                }
-                if saw_report && last_report.elapsed() > Duration::from_secs(60) {
-                    break Err("No Bambu reports for 60 seconds.".into());
+            polled = tokio::time::timeout(Duration::from_secs(1), eventloop.poll()) => {
+                match polled {
+                    Ok(Ok(event)) => {
+                        if !pin_saved {
+                            if let Some(pin) = verifier.observed_pin() {
+                                on_pin(pin);
+                                pin_saved = true;
+                            }
+                        }
+                        if let Event::Incoming(Packet::Publish(publish)) = event {
+                            last_report = tokio::time::Instant::now();
+                            saw_report = true;
+                            if let Ok(value) = serde_json::from_slice::<Value>(&publish.payload) {
+                                merge_report(&mut cache, &value);
+                                revision += 1;
+                                on_snapshot(snapshot_from_cache(
+                                    &printer.id,
+                                    &cache,
+                                    ConnectionState::Online,
+                                    revision,
+                                    now_secs(),
+                                ));
+                            }
+                        }
+                    }
+                    Ok(Err(err)) => {
+                        break Err(redact_secret(&err.to_string(), Some(access_code)));
+                    }
+                    Err(_) => {
+                        if !saw_report && started.elapsed() > Duration::from_secs(15) {
+                            break Err(
+                                "Connected to Bambu MQTT, but no reports arrived. Check the serial number case."
+                                    .into(),
+                            );
+                        }
+                        if saw_report && last_report.elapsed() > Duration::from_secs(60) {
+                            break Err("No Bambu reports for 60 seconds.".into());
+                        }
+                    }
                 }
             }
         }

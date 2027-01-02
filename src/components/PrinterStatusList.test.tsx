@@ -14,6 +14,8 @@ const printing: PrinterStatusRow = {
   remaining: "45 min",
   nozzle: "220 / 220 °C",
   bed: "55 / 55 °C",
+  staleLabel: "",
+  staleStrong: false,
 };
 
 describe("PrinterStatusList", () => {
@@ -50,5 +52,42 @@ describe("PrinterStatusList", () => {
     expect(screen.getByText("Nozzle 220 / 220 °C")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /A1/i }));
     expect(onSelect).toHaveBeenCalledWith("p1");
+  });
+
+  it("calls onRefresh from the header button and disables while refreshing", () => {
+    const onRefresh = vi.fn();
+    const view = render(
+      <PrinterStatusList
+        rows={[printing]}
+        selectedId={null}
+        onSelect={() => undefined}
+        onRefresh={onRefresh}
+        refreshing
+      />,
+    );
+    const button = screen.getByRole("button", { name: /^Refresh$/i });
+    expect(button.getAttribute("disabled")).not.toBeNull();
+    view.rerender(
+      <PrinterStatusList
+        rows={[printing]}
+        selectedId={null}
+        onSelect={() => undefined}
+        onRefresh={onRefresh}
+        refreshing={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Refresh$/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a stale label on the row when provided", () => {
+    render(
+      <PrinterStatusList
+        rows={[{ ...printing, staleLabel: "updated 2m ago", staleStrong: true }]}
+        selectedId={null}
+        onSelect={() => undefined}
+      />,
+    );
+    expect(screen.getByText("updated 2m ago")).toBeTruthy();
   });
 });

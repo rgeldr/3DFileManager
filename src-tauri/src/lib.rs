@@ -226,6 +226,7 @@ pub fn run() {
             clear_printer_secret,
             test_printer_connection,
             printer_snapshots,
+            refresh_printer_status,
             get_print_queue_board
         ])
         .build(tauri::generate_context!())

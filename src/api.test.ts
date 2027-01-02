@@ -123,6 +123,7 @@ const sampleArgs: Record<string, unknown[]> = {
   clearPrinterSecret: ["p1"],
   testPrinterConnection: ["p1"],
   printerSnapshots: [],
+  refreshPrinterStatus: [],
   getPrintQueueBoard: [],
   getLanShareStatus: [],
   setLanShareEnabled: [true],
@@ -162,6 +163,7 @@ describe("api command contract", () => {
       programId: "orca",
     });
     expect(invokedArgs.find((call) => call.cmd === "printer_snapshots")?.args).toBeUndefined();
+    expect(invokedArgs.find((call) => call.cmd === "refresh_printer_status")?.args).toBeUndefined();
     expect(invokedArgs.find((call) => call.cmd === "list_printers")?.args).toBeUndefined();
   });
 

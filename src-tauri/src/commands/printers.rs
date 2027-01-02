@@ -227,3 +227,64 @@ async fn test_printer_connection(
 fn printer_snapshots(state: tauri::State<'_, AppState>) -> Vec<crate::printers::PrinterSnapshot> {
     state.printer_manager.snapshots()
 }
+
+#[tauri::command]
+async fn refresh_printer_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<crate::printers::PrinterSnapshot>, String> {
+    state.printer_manager.notify_refresh_all();
+    let manager = state.printer_manager.clone();
+    let before = manager.snapshots();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let now = manager.snapshots();
+        if printer_snapshots_changed(&before, &now) {
+            return Ok(now);
+        }
+    }
+    Ok(manager.snapshots())
+}
+
+fn printer_snapshots_changed(
+    before: &[crate::printers::PrinterSnapshot],
+    after: &[crate::printers::PrinterSnapshot],
+) -> bool {
+    if before.len() != after.len() {
+        return true;
+    }
+    for row in after {
+        let Some(prev) = before.iter().find(|b| b.printer_id == row.printer_id) else {
+            return true;
+        };
+        if prev.updated_at != row.updated_at
+            || prev.revision != row.revision
+            || prev.machine_state != row.machine_state
+            || prev.job_name != row.job_name
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+    use crate::printers::snapshot::{ConnectionState, MachineState, PrinterSnapshot};
+
+    fn snap(id: &str, updated: i64, rev: u64) -> PrinterSnapshot {
+        let mut row = PrinterSnapshot::offline(id, updated);
+        row.connection = ConnectionState::Online;
+        row.machine_state = MachineState::Printing;
+        row.revision = rev;
+        row
+    }
+
+    #[test]
+    fn detects_updated_at_change() {
+        let before = vec![snap("p1", 1, 1)];
+        let after = vec![snap("p1", 2, 2)];
+        assert!(printer_snapshots_changed(&before, &after));
+    }
+}

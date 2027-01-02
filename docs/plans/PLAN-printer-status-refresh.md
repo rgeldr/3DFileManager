@@ -2,7 +2,7 @@
 
 Planning only. No application code in this change.
 
-**Status:** awaiting Jason approval.
+**Status:** approved by Jason (2026-01-02). **Q2 override:** Moonraker WebSocket Ping interval **60 seconds** (not 30s). All other questions use the proposed defaults listed in section 7.
 
 **Goal:** Keep the sidebar **Printers** panel current while the app is open, add a force-refresh control, and fix the stale-status bugs so a previous **Failed** / **Finished** job cannot stick after the printer starts a new one.
 
@@ -249,7 +249,7 @@ Poll and manual refresh **replace** each printer’s row from `printer_snapshots
 
 In `ws_session`:
 
-- Send a WebSocket Ping on an interval (default **30s**, Q2).
+- Send a WebSocket Ping on an interval (**60s**, Q2 — Jason override).
 - Treat a missing Pong / failed Ping write / read error as session death, same as today’s close path: return `Err`, emit offline (now with a manager revision), backoff, reconnect, subscribe again. Subscribe already returns a full object snapshot, which replaces the session cache.
 - Keep the current 1s read timeout `continue` for idle printers that send no status frames.
 - Do **not** reconnect solely because no `notify_status_update` arrived.
@@ -399,7 +399,7 @@ Out of scope: SDCP, print start/upload, catalog `print_status` wiring, changing 
 | ID | Question | Proposed default |
 | --- | --- | --- |
 | **Q1** | UI cache poll interval while the window is visible? | **15 seconds**. Local IPC only. |
-| **Q2** | Moonraker liveness? | **WebSocket Ping every 30s**; reconnect if Pong/write fails. Do **not** reconnect just because status frames paused. |
+| **Q2** | Moonraker liveness? | **WebSocket Ping every 60s** (Jason-approved); reconnect if Pong/write fails. Do **not** reconnect just because status frames paused. |
 | **Q3** | What does the Refresh button do? | **Query the live monitors**, then return snapshots. Cache-only re-read is not enough if the backend socket is stale. Debounce **2s**. Never `restart()`. |
 | **Q4** | Refresh scope? | **One button** on the Printers section header, all enabled printers. |
 | **Q5** | Periodic Bambu `pushall` in this work? | **No**. SPEC’s 5 minutes is a maximum rate, and Bambu already reconnects after 60s without a report. User Refresh may send one `pushall`. |

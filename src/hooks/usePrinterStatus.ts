@@ -1,12 +1,67 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../api";
-import { mergePrinterSnapshot, printerStatusRows, type PrinterStatusRow } from "../lib/printerStatus";
+import {
+  mergePrinterSnapshot,
+  PRINTER_POLL_INTERVAL_MS,
+  PRINTER_REFRESH_DEBOUNCE_MS,
+  printerStatusRows,
+  replacePrinterSnapshots,
+  type PrinterStatusRow,
+} from "../lib/printerStatus";
+
+export { PRINTER_POLL_INTERVAL_MS } from "../lib/printerStatus";
 import type { PrinterListItem, PrinterSnapshot } from "../types";
 
-export function usePrinterStatus(): { rows: PrinterStatusRow[] } {
+export type PrinterStatusOptions = {
+  /** Omit or set ≤0 to disable background polling (tests). */
+  pollIntervalMs?: number;
+};
+
+export function usePrinterStatus(options: PrinterStatusOptions = {}): {
+  rows: PrinterStatusRow[];
+  refresh: () => Promise<void>;
+  refreshing: boolean;
+} {
+  const pollIntervalMs = options.pollIntervalMs ?? PRINTER_POLL_INTERVAL_MS;
   const [printers, setPrinters] = useState<PrinterListItem[]>([]);
   const [snapshots, setSnapshots] = useState<PrinterSnapshot[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [tick, setTick] = useState(0);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
+  const lastRefreshMs = useRef(0);
+  const visibleRef = useRef(typeof document !== "undefined" ? !document.hidden : true);
+
+  const syncFromBackend = useCallback(async (queryLive: boolean) => {
+    const [nextPrinters, nextSnapshots] = await Promise.all([
+      api.listPrinters(),
+      queryLive ? api.refreshPrinterStatus() : api.printerSnapshots(),
+    ]);
+    setPrinters(nextPrinters);
+    setSnapshots((current) => replacePrinterSnapshots(current, nextSnapshots));
+    setTick((value) => value + 1);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (refreshInFlight.current) {
+      await refreshInFlight.current;
+      return;
+    }
+    const now = Date.now();
+    if (now - lastRefreshMs.current < PRINTER_REFRESH_DEBOUNCE_MS) return;
+    lastRefreshMs.current = now;
+    const job = (async () => {
+      setRefreshing(true);
+      try {
+        await syncFromBackend(true);
+      } finally {
+        setRefreshing(false);
+        refreshInFlight.current = null;
+      }
+    })();
+    refreshInFlight.current = job;
+    await job;
+  }, [syncFromBackend]);
 
   useEffect(() => {
     let cancelled = false;
@@ -14,7 +69,14 @@ export function usePrinterStatus(): { rows: PrinterStatusRow[] } {
       .then(([nextPrinters, nextSnapshots]) => {
         if (cancelled) return;
         setPrinters(nextPrinters);
-        setSnapshots(nextSnapshots);
+        setSnapshots((current) => {
+          let merged = current;
+          for (const row of nextSnapshots) {
+            merged = mergePrinterSnapshot(merged, row);
+          }
+          if (merged.length === 0) return nextSnapshots;
+          return merged;
+        });
       })
       .catch(() => undefined);
     const unlisten = listen<PrinterSnapshot>("printer-status", (event) => {
@@ -33,5 +95,48 @@ export function usePrinterStatus(): { rows: PrinterStatusRow[] } {
     };
   }, []);
 
-  return { rows: printerStatusRows(printers, snapshots) };
+  useEffect(() => {
+    const onVisibility = () => {
+      visibleRef.current = !document.hidden;
+      if (!document.hidden) {
+        void syncFromBackend(false).catch(() => undefined);
+      }
+    };
+    const onFocus = () => {
+      if (visibleRef.current) {
+        void syncFromBackend(false).catch(() => undefined);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    let interval = 0;
+    if (pollIntervalMs > 0) {
+      interval = window.setInterval(() => {
+        if (!visibleRef.current || document.hidden) return;
+        void syncFromBackend(false).catch(() => undefined);
+      }, pollIntervalMs);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      if (interval) window.clearInterval(interval);
+    };
+  }, [pollIntervalMs, syncFromBackend]);
+
+  useEffect(() => {
+    const ageTimer = window.setInterval(() => {
+      setTick((value) => value + 1);
+    }, 5_000);
+    return () => window.clearInterval(ageTimer);
+  }, []);
+
+  const rows = useMemo(
+    () => printerStatusRows(printers, snapshots),
+    [printers, snapshots, tick],
+  );
+  return {
+    rows,
+    refresh,
+    refreshing,
+  };
 }
