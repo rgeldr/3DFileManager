@@ -239,52 +239,50 @@ async fn refresh_printer_status(
     while std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         let now = manager.snapshots();
-        if printer_snapshots_changed(&before, &now) {
+        if printer_refresh_caught_up(&before, &now) {
             return Ok(now);
         }
     }
     Ok(manager.snapshots())
 }
 
-fn printer_snapshots_changed(
+fn printer_refresh_caught_up(
     before: &[crate::printers::PrinterSnapshot],
     after: &[crate::printers::PrinterSnapshot],
 ) -> bool {
-    if before.len() != after.len() {
-        return true;
+    if before.is_empty() {
+        return !after.is_empty();
     }
-    for row in after {
-        let Some(prev) = before.iter().find(|b| b.printer_id == row.printer_id) else {
-            return true;
-        };
-        if prev.updated_at != row.updated_at
-            || prev.revision != row.revision
-            || prev.machine_state != row.machine_state
-            || prev.job_name != row.job_name
-        {
-            return true;
-        }
-    }
-    false
+    before.iter().all(|prev| {
+        after.iter().any(|row| {
+            row.printer_id == prev.printer_id && row.revision > prev.revision
+        })
+    })
 }
 
 #[cfg(test)]
 mod refresh_tests {
     use super::*;
-    use crate::printers::snapshot::{ConnectionState, MachineState, PrinterSnapshot};
+    use crate::printers::PrinterSnapshot;
 
-    fn snap(id: &str, updated: i64, rev: u64) -> PrinterSnapshot {
-        let mut row = PrinterSnapshot::offline(id, updated);
-        row.connection = ConnectionState::Online;
-        row.machine_state = MachineState::Printing;
+    fn snap(id: &str, rev: u64) -> PrinterSnapshot {
+        let mut row = PrinterSnapshot::offline(id, 1);
         row.revision = rev;
         row
     }
 
     #[test]
-    fn detects_updated_at_change() {
-        let before = vec![snap("p1", 1, 1)];
-        let after = vec![snap("p1", 2, 2)];
-        assert!(printer_snapshots_changed(&before, &after));
+    fn waits_until_every_prior_printer_revision_advances() {
+        let before = vec![snap("p1", 1), snap("p2", 4)];
+        let partial = vec![snap("p1", 2), snap("p2", 4)];
+        assert!(!printer_refresh_caught_up(&before, &partial));
+        let done = vec![snap("p1", 2), snap("p2", 5)];
+        assert!(printer_refresh_caught_up(&before, &done));
+    }
+
+    #[test]
+    fn empty_cache_waits_for_first_snapshot() {
+        assert!(!printer_refresh_caught_up(&[], &[]));
+        assert!(printer_refresh_caught_up(&[], &[snap("p1", 1)]));
     }
 }

@@ -224,6 +224,11 @@ mod tests {
     }
 
     #[test]
+    fn user_refresh_pushall_payload_requests_a_full_report() {
+        assert!(pushall_payload().contains("\"command\":\"pushall\""));
+    }
+
+    #[test]
     fn integer_mqtt_numbers_parse_through_as_f64() {
         let mut cache = Map::new();
         merge_report(

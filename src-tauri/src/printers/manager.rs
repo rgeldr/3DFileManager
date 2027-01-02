@@ -43,7 +43,7 @@ impl PrinterManager {
     pub fn notify_refresh_all(&self) {
         if let Ok(map) = self.refresh_notifiers.lock() {
             for notify in map.values() {
-                notify.notify_waiters();
+                notify.notify_one();
             }
         }
     }
@@ -218,7 +218,8 @@ mod tests {
         failed.machine_state = MachineState::Failed;
         failed.job_name = Some("old.gcode".into());
         failed.revision = 40;
-        manager.ingest_snapshot(failed);
+        let (stored_failed, _) = manager.ingest_snapshot(failed);
+        assert_eq!(stored_failed.revision, 1);
         let mut printing = PrinterSnapshot::offline("ecc", 200);
         printing.connection = ConnectionState::Online;
         printing.machine_state = MachineState::Printing;
@@ -232,7 +233,32 @@ mod tests {
             .unwrap();
         assert_eq!(row.machine_state, MachineState::Printing);
         assert_eq!(row.job_name.as_deref(), Some("new.gcode"));
-        assert!(row.revision > 40);
+        assert_eq!(row.revision, 2);
+    }
+
+    #[test]
+    fn notify_refresh_all_is_safe_with_no_running_monitors() {
+        let manager = PrinterManager::new();
+        manager.notify_refresh_all();
+        assert!(manager.snapshots().is_empty());
+    }
+
+    #[test]
+    fn revision_counter_survives_snapshot_map_clear() {
+        let manager = PrinterManager::new();
+        let mut first = PrinterSnapshot::offline("ecc", 1);
+        first.connection = ConnectionState::Online;
+        first.machine_state = MachineState::Failed;
+        let (stored, _) = manager.ingest_snapshot(first);
+        assert_eq!(stored.revision, 1);
+        manager.snapshots.lock().unwrap().clear();
+        let mut second = PrinterSnapshot::offline("ecc", 2);
+        second.connection = ConnectionState::Online;
+        second.machine_state = MachineState::Printing;
+        second.revision = 1;
+        let (stored, _) = manager.ingest_snapshot(second);
+        assert_eq!(stored.revision, 2);
+        assert_eq!(stored.machine_state, MachineState::Printing);
     }
 
     #[test]

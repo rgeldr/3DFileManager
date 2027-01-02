@@ -78,11 +78,17 @@ export function mergePrinterSnapshot(
   return [...current.filter((row) => row.printerId !== next.printerId), next];
 }
 
-export function replacePrinterSnapshots(
-  _current: PrinterSnapshot[],
+export function applyFetchedPrinterSnapshots(
+  current: PrinterSnapshot[],
   fetched: PrinterSnapshot[],
 ): PrinterSnapshot[] {
-  return fetched;
+  if (fetched.length === 0) return [];
+  const ids = new Set(fetched.map((row) => row.printerId));
+  let next = current.filter((row) => ids.has(row.printerId));
+  for (const row of fetched) {
+    next = mergePrinterSnapshot(next, row);
+  }
+  return next;
 }
 
 export function formatSnapshotAge(updatedAtSec: number, nowSec: number): string {

@@ -17,10 +17,19 @@ use crate::printers::moonraker::{
 use crate::printers::snapshot::{ConnectionState, PrinterSnapshot};
 use crate::printers::store::PrinterConfig;
 
-#[cfg(not(test))]
-const MOONRAKER_PING_INTERVAL_SECS: u64 = 60;
-#[cfg(test)]
-const MOONRAKER_PING_INTERVAL_SECS: u64 = 2;
+/// Jason-approved Q2: ping every 60s. Tests shorten the interval so the suite stays fast.
+pub const MOONRAKER_PING_INTERVAL_SECS: u64 = 60;
+
+fn moonraker_ping_interval() -> Duration {
+    #[cfg(test)]
+    {
+        Duration::from_secs(2)
+    }
+    #[cfg(not(test))]
+    {
+        Duration::from_secs(MOONRAKER_PING_INTERVAL_SECS)
+    }
+}
 
 #[cfg(not(test))]
 const MOONRAKER_PING_PONG_DEADLINE_SECS: u64 = 15;
@@ -141,7 +150,7 @@ async fn ws_session(
 
     let mut cache = Map::new();
     let mut revision = 0u64;
-    let mut ping_timer = tokio::time::interval(Duration::from_secs(MOONRAKER_PING_INTERVAL_SECS));
+    let mut ping_timer = tokio::time::interval(moonraker_ping_interval());
     ping_timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
     ping_timer.tick().await;
     let mut awaiting_pong = false;
@@ -407,6 +416,176 @@ mod tests {
         assert_eq!(paused.unwrap().job_name.as_deref(), Some("benchy.gcode"));
     }
 
+    #[test]
+    fn moonraker_ping_interval_matches_approved_sixty_seconds() {
+        assert_eq!(MOONRAKER_PING_INTERVAL_SECS, 60);
+    }
+
+    #[tokio::test]
+    async fn websocket_refresh_sends_objects_query_and_applies_result() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let saw_query = Arc::new(AtomicBool::new(false));
+        let saw_query_flag = saw_query.clone();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let _ = ws.next().await;
+            let _ = ws.next().await;
+            let failed = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                    "eventtime": 1.0,
+                    "status": {
+                        "print_stats": { "filename": "old.gcode", "state": "error", "print_duration": 10.0 },
+                        "extruder": { "temperature": 68.0, "target": 0.0 },
+                        "heater_bed": { "temperature": 36.0, "target": 0.0 },
+                        "webhooks": { "state": "ready" }
+                    }
+                }
+            });
+            ws.send(Message::Text(failed.to_string().into())).await.unwrap();
+            loop {
+                match ws.next().await {
+                    Some(Ok(Message::Ping(payload))) => {
+                        let _ = ws.send(Message::Pong(payload)).await;
+                    }
+                    Some(Ok(Message::Text(text))) => {
+                        if text.contains("printer.objects.query") {
+                            saw_query_flag.store(true, Ordering::SeqCst);
+                            let printing = serde_json::json!({
+                                "jsonrpc": "2.0",
+                                "id": 3,
+                                "result": {
+                                    "eventtime": 2.0,
+                                    "status": {
+                                        "print_stats": { "filename": "live.gcode", "state": "printing", "print_duration": 40.0 },
+                                        "extruder": { "temperature": 220.0, "target": 220.0 },
+                                        "heater_bed": { "temperature": 45.0, "target": 45.0 },
+                                        "webhooks": { "state": "ready" }
+                                    }
+                                }
+                            });
+                            let _ = ws.send(Message::Text(printing.to_string().into())).await;
+                            break;
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    _ => break,
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        });
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let refresh = Arc::new(Notify::new());
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_clone = seen.clone();
+        let cancel_clone = cancel.clone();
+        let refresh_clone = refresh.clone();
+        let handle = tokio::spawn(async move {
+            run_moonraker_monitor(
+                printer(port),
+                None,
+                cancel_clone,
+                refresh_clone,
+                move |snapshot| {
+                    seen_clone.lock().unwrap().push(snapshot);
+                },
+            )
+            .await;
+        });
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        refresh.notify_one();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        cancel.store(true, Ordering::SeqCst);
+        let _ = handle.await;
+        assert!(saw_query.load(Ordering::SeqCst));
+        let rows = seen.lock().unwrap().clone();
+        let live = rows.iter().rev().find(|row| row.job_name.as_deref() == Some("live.gcode"));
+        assert!(live.is_some(), "{rows:?}");
+        assert_eq!(
+            live.unwrap().machine_state,
+            crate::printers::snapshot::MachineState::Printing
+        );
+        assert_eq!(live.unwrap().nozzle_c, Some(220.0));
+    }
+
+    #[tokio::test]
+    async fn websocket_reconnect_emits_new_job_after_socket_close() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let _ = ws.next().await;
+            let _ = ws.next().await;
+            let failed = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                    "eventtime": 1.0,
+                    "status": {
+                        "print_stats": { "filename": "old.gcode", "state": "error" },
+                        "webhooks": { "state": "ready" }
+                    }
+                }
+            });
+            ws.send(Message::Text(failed.to_string().into())).await.unwrap();
+            let _ = ws.close(None).await;
+
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let _ = ws.next().await;
+            let _ = ws.next().await;
+            let printing = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": {
+                    "eventtime": 2.0,
+                    "status": {
+                        "print_stats": { "filename": "live.gcode", "state": "printing" },
+                        "extruder": { "temperature": 220.0, "target": 220.0 },
+                        "webhooks": { "state": "ready" }
+                    }
+                }
+            });
+            ws.send(Message::Text(printing.to_string().into())).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        });
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_clone = seen.clone();
+        let cancel_clone = cancel.clone();
+        let handle = tokio::spawn(async move {
+            run_moonraker_monitor(
+                printer(port),
+                None,
+                cancel_clone,
+                empty_refresh(),
+                move |snapshot| {
+                    seen_clone.lock().unwrap().push(snapshot);
+                },
+            )
+            .await;
+        });
+        tokio::time::sleep(Duration::from_millis(1800)).await;
+        cancel.store(true, Ordering::SeqCst);
+        let _ = handle.await;
+        let rows = seen.lock().unwrap().clone();
+        assert!(
+            rows.iter().any(|row| row.connection == ConnectionState::Offline),
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter().any(|row| row.job_name.as_deref() == Some("live.gcode")
+                && row.machine_state == crate::printers::snapshot::MachineState::Printing),
+            "{rows:?}"
+        );
+    }
+
     #[tokio::test]
     async fn websocket_idle_connection_answers_ping_without_status_frames() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -441,6 +620,8 @@ mod tests {
         });
 
         let cancel = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_clone = seen.clone();
         let cancel_clone = cancel.clone();
         let handle = tokio::spawn(async move {
             run_moonraker_monitor(
@@ -448,7 +629,9 @@ mod tests {
                 None,
                 cancel_clone,
                 empty_refresh(),
-                |_| {},
+                move |snapshot| {
+                    seen_clone.lock().unwrap().push(snapshot);
+                },
             )
             .await;
         });
@@ -456,6 +639,15 @@ mod tests {
         cancel.store(true, Ordering::SeqCst);
         let join = handle.await;
         assert!(join.is_ok());
+        let rows = seen.lock().unwrap().clone();
+        assert!(
+            rows.iter().any(|row| row.connection == ConnectionState::Online),
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter().all(|row| row.connection != ConnectionState::Offline),
+            "{rows:?}"
+        );
     }
 
     #[tokio::test]

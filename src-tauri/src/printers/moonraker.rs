@@ -324,6 +324,30 @@ mod tests {
     }
 
     #[test]
+    fn webhook_error_still_maps_to_failed_before_print_stats() {
+        let mut objects = subscribe_fixture();
+        objects.insert(
+            "webhooks".into(),
+            serde_json::json!({ "state": "error", "state_message": "shutdown" }),
+        );
+        objects.insert(
+            "print_stats".into(),
+            serde_json::json!({ "filename": "live.gcode", "state": "printing" }),
+        );
+        let snap = snapshot_from_objects("ecc", &objects, ConnectionState::Online, 1, 10);
+        assert_eq!(snap.machine_state, MachineState::Failed);
+        assert_eq!(snap.job_name.as_deref(), Some("live.gcode"));
+    }
+
+    #[test]
+    fn query_payload_asks_for_the_same_objects_as_subscribe() {
+        let query = query_payload();
+        assert_eq!(query["method"], "printer.objects.query");
+        assert_eq!(query["id"], 3);
+        assert_eq!(query["params"]["objects"], subscribe_payload()["params"]["objects"]);
+    }
+
+    #[test]
     fn query_result_replaces_subscribed_object_cache() {
         let mut cache = subscribe_fixture();
         cache.insert("print_stats".into(), serde_json::json!({ "state": "error" }));

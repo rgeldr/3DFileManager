@@ -6,7 +6,7 @@ import {
   PRINTER_POLL_INTERVAL_MS,
   PRINTER_REFRESH_DEBOUNCE_MS,
   printerStatusRows,
-  replacePrinterSnapshots,
+  applyFetchedPrinterSnapshots,
   type PrinterStatusRow,
 } from "../lib/printerStatus";
 
@@ -30,6 +30,7 @@ export function usePrinterStatus(options: PrinterStatusOptions = {}): {
   const [tick, setTick] = useState(0);
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const lastRefreshMs = useRef(0);
+  const lastVisibleSyncMs = useRef(0);
   const visibleRef = useRef(typeof document !== "undefined" ? !document.hidden : true);
 
   const syncFromBackend = useCallback(async (queryLive: boolean) => {
@@ -38,7 +39,7 @@ export function usePrinterStatus(options: PrinterStatusOptions = {}): {
       queryLive ? api.refreshPrinterStatus() : api.printerSnapshots(),
     ]);
     setPrinters(nextPrinters);
-    setSnapshots((current) => replacePrinterSnapshots(current, nextSnapshots));
+    setSnapshots((current) => applyFetchedPrinterSnapshots(current, nextSnapshots));
     setTick((value) => value + 1);
   }, []);
 
@@ -96,16 +97,18 @@ export function usePrinterStatus(options: PrinterStatusOptions = {}): {
   }, []);
 
   useEffect(() => {
+    const resyncVisible = () => {
+      const now = Date.now();
+      if (now - lastVisibleSyncMs.current < 500) return;
+      lastVisibleSyncMs.current = now;
+      void syncFromBackend(false).catch(() => undefined);
+    };
     const onVisibility = () => {
       visibleRef.current = !document.hidden;
-      if (!document.hidden) {
-        void syncFromBackend(false).catch(() => undefined);
-      }
+      if (!document.hidden) resyncVisible();
     };
     const onFocus = () => {
-      if (visibleRef.current) {
-        void syncFromBackend(false).catch(() => undefined);
-      }
+      if (visibleRef.current) resyncVisible();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
