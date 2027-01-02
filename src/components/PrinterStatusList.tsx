@@ -4,16 +4,33 @@ export function PrinterStatusList({
   rows,
   selectedId,
   onSelect,
+  onRefresh,
+  refreshing = false,
 }: {
   rows: PrinterStatusRow[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }) {
   if (rows.length === 0) return null;
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   return (
     <div className="printer-status">
-      <div className="section-label">Printers</div>
+      <div className="printer-status-header">
+        <div className="section-label">Printers</div>
+        {onRefresh ? (
+          <button
+            type="button"
+            className="printer-status-refresh"
+            disabled={refreshing}
+            aria-busy={refreshing}
+            onClick={() => void onRefresh()}
+          >
+            Refresh
+          </button>
+        ) : null}
+      </div>
       <ul className="printer-status-list">
         {rows.map((row) => (
           <li key={row.id}>
@@ -26,6 +43,15 @@ export function PrinterStatusList({
               <span className="printer-status-state">{row.status}</span>
               {row.progress ? <span className="printer-status-progress">{row.progress}</span> : null}
             </button>
+            {row.staleLabel ? (
+              <div
+                className={
+                  row.staleStrong ? "printer-status-stale printer-status-stale-strong" : "printer-status-stale"
+                }
+              >
+                {row.staleLabel}
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

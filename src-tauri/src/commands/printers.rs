@@ -227,3 +227,62 @@ async fn test_printer_connection(
 fn printer_snapshots(state: tauri::State<'_, AppState>) -> Vec<crate::printers::PrinterSnapshot> {
     state.printer_manager.snapshots()
 }
+
+#[tauri::command]
+async fn refresh_printer_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<crate::printers::PrinterSnapshot>, String> {
+    state.printer_manager.notify_refresh_all();
+    let manager = state.printer_manager.clone();
+    let before = manager.snapshots();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let now = manager.snapshots();
+        if printer_refresh_caught_up(&before, &now) {
+            return Ok(now);
+        }
+    }
+    Ok(manager.snapshots())
+}
+
+fn printer_refresh_caught_up(
+    before: &[crate::printers::PrinterSnapshot],
+    after: &[crate::printers::PrinterSnapshot],
+) -> bool {
+    if before.is_empty() {
+        return !after.is_empty();
+    }
+    before.iter().all(|prev| {
+        after.iter().any(|row| {
+            row.printer_id == prev.printer_id && row.revision > prev.revision
+        })
+    })
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+    use crate::printers::PrinterSnapshot;
+
+    fn snap(id: &str, rev: u64) -> PrinterSnapshot {
+        let mut row = PrinterSnapshot::offline(id, 1);
+        row.revision = rev;
+        row
+    }
+
+    #[test]
+    fn waits_until_every_prior_printer_revision_advances() {
+        let before = vec![snap("p1", 1), snap("p2", 4)];
+        let partial = vec![snap("p1", 2), snap("p2", 4)];
+        assert!(!printer_refresh_caught_up(&before, &partial));
+        let done = vec![snap("p1", 2), snap("p2", 5)];
+        assert!(printer_refresh_caught_up(&before, &done));
+    }
+
+    #[test]
+    fn empty_cache_waits_for_first_snapshot() {
+        assert!(!printer_refresh_caught_up(&[], &[]));
+        assert!(printer_refresh_caught_up(&[], &[snap("p1", 1)]));
+    }
+}

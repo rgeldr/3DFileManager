@@ -196,6 +196,8 @@ export const api = {
   testPrinterConnection: (printerId: string) =>
     invoke<import("./types").PrinterConnectionResult>("test_printer_connection", { printerId }),
   printerSnapshots: () => invoke<import("./types").PrinterSnapshot[]>("printer_snapshots"),
+  refreshPrinterStatus: () =>
+    invoke<import("./types").PrinterSnapshot[]>("refresh_printer_status"),
   getPrintQueueBoard: () => invoke<PrintQueueBoard>("get_print_queue_board"),
   getLanShareStatus: () => invoke<LanShareStatus>("get_lan_share_status"),
   setLanShareEnabled: (enabled: boolean) => invoke<LanShareStatus>("set_lan_share_enabled", { enabled }),

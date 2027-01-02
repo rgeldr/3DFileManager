@@ -2,7 +2,7 @@
 
 Phase 1 adds printer profiles, connection testing, and live status for Bambu Lab A1 (LAN MQTT) and Moonraker. Remote print control lands in later updates. Profiles are stored in `%APPDATA%\3D File Library\printers.json`. Access codes and API keys are stored only in **Windows Credential Manager**, not in the library database or backup.
 
-Open **View → Printers…** to add, edit, or remove printers.
+Open **View → Printers…** to add, edit, or remove printers. While the window is visible, the sidebar **Printers** list refreshes status automatically; use **Refresh** on that list to query the printers immediately.
 
 ## Bambu Lab A1 (LAN MQTT)
 

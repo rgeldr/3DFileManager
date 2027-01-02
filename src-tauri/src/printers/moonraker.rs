@@ -200,6 +200,26 @@ pub fn subscribe_payload() -> Value {
     })
 }
 
+pub fn query_payload() -> Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": "printer.objects.query",
+        "params": { "objects": subscribe_objects() },
+        "id": 3
+    })
+}
+
+pub fn apply_query_result(cache: &mut Map<String, Value>, message: &Value) -> bool {
+    if message.get("id").and_then(|v| v.as_u64()) != Some(3) {
+        return false;
+    }
+    let Some(result) = message.get("result") else {
+        return false;
+    };
+    *cache = cache_from_subscribe_result(result);
+    true
+}
+
 pub fn moonraker_http_base(host: &str, port: u16) -> String {
     format!("http://{host}:{port}")
 }
@@ -301,6 +321,46 @@ mod tests {
         assert_eq!(cache["print_stats"]["state"], "paused");
         assert_eq!(cache["extruder"]["temperature"], 200.0);
         assert_eq!(cache["extruder"]["target"], 215.0);
+    }
+
+    #[test]
+    fn webhook_error_still_maps_to_failed_before_print_stats() {
+        let mut objects = subscribe_fixture();
+        objects.insert(
+            "webhooks".into(),
+            serde_json::json!({ "state": "error", "state_message": "shutdown" }),
+        );
+        objects.insert(
+            "print_stats".into(),
+            serde_json::json!({ "filename": "live.gcode", "state": "printing" }),
+        );
+        let snap = snapshot_from_objects("ecc", &objects, ConnectionState::Online, 1, 10);
+        assert_eq!(snap.machine_state, MachineState::Failed);
+        assert_eq!(snap.job_name.as_deref(), Some("live.gcode"));
+    }
+
+    #[test]
+    fn query_payload_asks_for_the_same_objects_as_subscribe() {
+        let query = query_payload();
+        assert_eq!(query["method"], "printer.objects.query");
+        assert_eq!(query["id"], 3);
+        assert_eq!(query["params"]["objects"], subscribe_payload()["params"]["objects"]);
+    }
+
+    #[test]
+    fn query_result_replaces_subscribed_object_cache() {
+        let mut cache = subscribe_fixture();
+        cache.insert("print_stats".into(), serde_json::json!({ "state": "error" }));
+        let message = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {
+                "eventtime": 2.0,
+                "status": subscribe_fixture()
+            }
+        });
+        assert!(apply_query_result(&mut cache, &message));
+        assert_eq!(cache["print_stats"]["state"], "printing");
     }
 
     #[test]

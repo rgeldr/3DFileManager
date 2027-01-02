@@ -342,6 +342,8 @@ export function AppShell({ app }: { app: LibraryModel }) {
         printerRows={printerStatus.rows}
         selectedPrinterId={selectedPrinterId}
         onSelectPrinter={setSelectedPrinterId}
+        onRefreshPrinters={() => void printerStatus.refresh().catch((err) => setError(String(err)))}
+        printersRefreshing={printerStatus.refreshing}
       />
       {sidebarPinned ? (
         <div

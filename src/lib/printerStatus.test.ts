@@ -3,9 +3,13 @@ import type { PrinterListItem, PrinterSnapshot } from "../types";
 import {
   formatPrinterProgress,
   formatPrinterRemaining,
+  formatSnapshotAge,
   mergePrinterSnapshot,
+  shouldApplyPrinterSnapshot,
   printerStatusLabel,
   printerStatusRows,
+  printerStaleLabel,
+  applyFetchedPrinterSnapshots,
 } from "./printerStatus";
 
 const printer = (id: string, name: string): PrinterListItem => ({
@@ -75,6 +79,131 @@ describe("printerStatus", () => {
     expect(newer[0].progressPercent).toBe(41);
     const stale = mergePrinterSnapshot(newer, snapshot({ revision: 1, progressPercent: 10 }));
     expect(stale[0].progressPercent).toBe(41);
+  });
+
+  it("ignores an older revision with an older updatedAt", () => {
+    const current = [snapshot({ revision: 5, updatedAt: 200, jobName: "live.gcode" })];
+    const older = mergePrinterSnapshot(
+      current,
+      snapshot({ revision: 4, updatedAt: 100, jobName: "old.gcode" }),
+    );
+    expect(older[0].jobName).toBe("live.gcode");
+  });
+
+  it("applies a connection change when updatedAt is equal", () => {
+    const current = [snapshot({ revision: 5, connection: "online", updatedAt: 100 })];
+    const offline = mergePrinterSnapshot(
+      current,
+      snapshot({ revision: 4, connection: "offline", machineState: "unknown", updatedAt: 100 }),
+    );
+    expect(offline[0].connection).toBe("offline");
+  });
+
+  it("applies a snapshot only when revision, updatedAt, or connection is newer", () => {
+    const existing = snapshot({ revision: 5, updatedAt: 200, connection: "online" });
+    expect(shouldApplyPrinterSnapshot(undefined, existing)).toBe(true);
+    expect(shouldApplyPrinterSnapshot(existing, snapshot({ revision: 6, updatedAt: 200 }))).toBe(true);
+    expect(shouldApplyPrinterSnapshot(existing, snapshot({ revision: 4, updatedAt: 201 }))).toBe(true);
+    expect(
+      shouldApplyPrinterSnapshot(
+        existing,
+        snapshot({ revision: 4, updatedAt: 200, connection: "offline" }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldApplyPrinterSnapshot(
+        existing,
+        snapshot({ revision: 4, updatedAt: 100, machineState: "failed" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores a machine-state change that is older by revision and updatedAt", () => {
+    const current = [
+      snapshot({ revision: 5, machineState: "printing", updatedAt: 200, jobName: "live.gcode" }),
+    ];
+    const delayed = mergePrinterSnapshot(
+      current,
+      snapshot({ revision: 4, machineState: "failed", updatedAt: 100, jobName: "old.gcode" }),
+    );
+    expect(delayed[0].machineState).toBe("printing");
+    expect(delayed[0].jobName).toBe("live.gcode");
+  });
+
+  it("replaces a failed row when a post-reconnect print snapshot has lower revision but newer updatedAt", () => {
+    const failedJob = "ECC_0.4_Keyboard-Mount-2_CCSD PLA MAX_0.2_2h19m.gcode";
+    const newJob = "ECC_0.4_Keyboard-Mount-2_E-PLA_0.24_2h19m.gcode";
+    const current = [
+      snapshot({
+        revision: 40,
+        machineState: "failed",
+        jobName: failedJob,
+        progressPercent: null,
+        nozzleC: 68,
+        nozzleTargetC: 0,
+        bedC: 36,
+        bedTargetC: 0,
+        updatedAt: 100,
+      }),
+    ];
+    const afterReconnect = snapshot({
+      revision: 1,
+      machineState: "printing",
+      jobName: newJob,
+      progressPercent: 50,
+      nozzleC: 220,
+      nozzleTargetC: 220,
+      bedC: 45,
+      bedTargetC: 45,
+      updatedAt: 200,
+    });
+    const merged = mergePrinterSnapshot(current, afterReconnect);
+    expect(merged[0].machineState).toBe("printing");
+    expect(merged[0].jobName).toBe(newJob);
+    expect(merged[0].nozzleC).toBe(220);
+  });
+
+  it("applies offline snapshots with revision 0 when updatedAt is newer", () => {
+    const current = [snapshot({ revision: 40, machineState: "printing", updatedAt: 100 })];
+    const offline = snapshot({
+      revision: 0,
+      connection: "offline",
+      machineState: "unknown",
+      jobName: "",
+      progressPercent: null,
+      updatedAt: 150,
+    });
+    const merged = mergePrinterSnapshot(current, offline);
+    expect(merged[0].connection).toBe("offline");
+    expect(printerStatusLabel(merged[0])).toBe("Offline");
+  });
+
+  it("formats snapshot age for seconds, minutes, and hours", () => {
+    expect(formatSnapshotAge(100, 112)).toBe("12s");
+    expect(formatSnapshotAge(100, 220)).toBe("2m");
+    expect(formatSnapshotAge(100, 100 + 3_600)).toBe("1h");
+  });
+
+  it("marks stale rows after 45 seconds online", () => {
+    const now = 1_000;
+    expect(printerStaleLabel(snapshot({ updatedAt: now - 20 }), now).label).toBe("");
+    expect(printerStaleLabel(snapshot({ connection: "offline", updatedAt: now - 200 }), now).label).toBe(
+      "",
+    );
+    const stale = printerStaleLabel(snapshot({ updatedAt: now - 50 }), now);
+    expect(stale.label).toContain("updated");
+    expect(stale.strong).toBe(false);
+    const strong = printerStaleLabel(snapshot({ updatedAt: now - 130 }), now);
+    expect(strong.strong).toBe(true);
+    expect(strong.label).toContain("Try Refresh");
+  });
+
+  it("keeps a newer event when a poll returns an older fetched snapshot", () => {
+    const current = [snapshot({ revision: 12, machineState: "printing", jobName: "live.gcode", updatedAt: 200 })];
+    const fetched = [snapshot({ revision: 4, machineState: "failed", jobName: "old.gcode", updatedAt: 100 })];
+    const next = applyFetchedPrinterSnapshots(current, fetched);
+    expect(next[0].jobName).toBe("live.gcode");
+    expect(applyFetchedPrinterSnapshots(current, [])).toEqual([]);
   });
 
   it("joins printer profiles with live snapshots", () => {

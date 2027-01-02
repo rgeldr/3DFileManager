@@ -59,7 +59,7 @@ vi.mock("./hooks/useThumbQueueCount", () => ({
 }));
 
 vi.mock("./hooks/usePrinterStatus", () => ({
-  usePrinterStatus: () => ({ rows: [] }),
+  usePrinterStatus: () => ({ rows: [], refresh: async () => undefined, refreshing: false }),
 }));
 
 vi.mock("./components/MenuBar", () => ({

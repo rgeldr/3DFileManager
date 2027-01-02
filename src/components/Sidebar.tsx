@@ -42,6 +42,8 @@ export function Sidebar({
   printerRows = [],
   selectedPrinterId = null,
   onSelectPrinter,
+  onRefreshPrinters,
+  printersRefreshing = false,
 }: {
   folders: FolderRow[];
   libraryName: string;
@@ -66,6 +68,8 @@ export function Sidebar({
   printerRows?: PrinterStatusRow[];
   selectedPrinterId?: string | null;
   onSelectPrinter?: (id: string) => void;
+  onRefreshPrinters?: () => void;
+  printersRefreshing?: boolean;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([ROOT_KEY]));
   const [contextMenu, setContextMenu] = useState<FolderMenuState | null>(null);
@@ -421,6 +425,8 @@ export function Sidebar({
           rows={printerRows}
           selectedId={selectedPrinterId}
           onSelect={(id) => onSelectPrinter?.(id)}
+          onRefresh={onRefreshPrinters}
+          refreshing={printersRefreshing}
         />
       </div>
       <FolderContextMenu
